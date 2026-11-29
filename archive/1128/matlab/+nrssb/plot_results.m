@@ -1,0 +1,69 @@
+function figures = plot_results(results)
+%PLOT_RESULTS Plot CRC PASS rates in separate panels for each channel.
+
+if ~isstruct(results) || ~isfield(results, "Config") || ...
+        ~isfield(results, "Summary")
+    error("nrssb:plot:InvalidResults", ...
+        "results must contain Config and Summary fields.");
+end
+config = nrssb.experiment_validate_config(results.Config);
+summary = results.Summary;
+requiredVariables = ["Channel", "Estimator", "SNRdB", "Trials", ...
+    "PassCount", "SuccessRatePercent"];
+if ~istable(summary) || ~all(ismember(requiredVariables, ...
+        string(summary.Properties.VariableNames)))
+    error("nrssb:plot:InvalidSummary", ...
+        "Summary must be a table with the required experiment columns.");
+end
+
+channelNames = config.ChannelModels;
+estimatorNames = config.Estimators;
+lineStyles = ["-", "--", ":", "-."];
+markerStyles = ["o", "s", "^", "d"];
+figureHandle = figure( ...
+    "Visible", char(config.FigureVisible), ...
+    "Color", "white", ...
+    "Name", sprintf("NR SSB CRC PASS | %s | seed %d", ...
+        config.Operator, config.Seed));
+layout = tiledlayout(figureHandle, 1, numel(channelNames), ...
+    "TileSpacing", "compact", "Padding", "compact");
+
+for channelIndex = 1:numel(channelNames)
+    channelName = channelNames(channelIndex);
+    axesHandle = nexttile(layout, channelIndex);
+    hold(axesHandle, "on");
+    for estimatorIndex = 1:numel(estimatorNames)
+        estimatorName = estimatorNames(estimatorIndex);
+        rowMask = string(summary.Channel) == channelName & ...
+            string(summary.Estimator) == estimatorName;
+        channelRows = summary(rowMask, :);
+        if isempty(channelRows)
+            error("nrssb:plot:MissingSeries", ...
+                "Summary has no rows for channel %s and estimator %s.", ...
+                channelName, estimatorName);
+        end
+        [snrSorted, sortOrder] = sort(channelRows.SNRdB);
+        rateSorted = channelRows.SuccessRatePercent(sortOrder);
+        plot(axesHandle, snrSorted, rateSorted, ...
+            "LineStyle", char(lineStyles(estimatorIndex)), ...
+            "Marker", char(markerStyles(estimatorIndex)), ...
+            "LineWidth", 1.4, "MarkerSize", 6, ...
+            "MarkerFaceColor", "none", ...
+            "DisplayName", char(estimatorName));
+    end
+    hold(axesHandle, "off");
+    title(axesHandle, char(channelName), "Interpreter", "none");
+    xlabel(axesHandle, "SNR (dB)");
+    ylabel(axesHandle, "CRC PASS success rate (%)");
+    ylim(axesHandle, [0 100]);
+    grid(axesHandle, "on");
+    legend(axesHandle, "show", "Location", "best", "Interpreter", "none");
+end
+
+summaryText = sprintf( ...
+    "Operator: %s | seed: %d | trials/SNR: %d | SNR: %s dB", ...
+    config.Operator, config.Seed, config.TrialsPerSNR, ...
+    strjoin(string(config.SNRdB), ", "));
+sgtitle(figureHandle, summaryText, "Interpreter", "none");
+figures = figureHandle;
+end

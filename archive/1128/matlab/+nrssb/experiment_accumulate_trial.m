@@ -1,0 +1,39 @@
+function state = experiment_accumulate_trial( ...
+    state, channelIndex, snrIndex, searchSucceeded, crcValues)
+%EXPERIMENT_ACCUMULATE_TRIAL Count attempts before counting successful decodes.
+
+numEstimators = size(state.PassCount, 2);
+validLogical = islogical(searchSucceeded) && isscalar(searchSucceeded);
+validNumeric = isnumeric(searchSucceeded) && isreal(searchSucceeded) && ...
+    isscalar(searchSucceeded) && isfinite(searchSucceeded) && ...
+    any(searchSucceeded == [0 1]);
+if ~(validLogical || validNumeric)
+    error("nrssb:experiment:InvalidSearchStatus", ...
+        "searchSucceeded must be a logical scalar.");
+end
+searchSucceeded = logical(searchSucceeded);
+state.Trials(channelIndex, :, snrIndex) = ...
+    state.Trials(channelIndex, :, snrIndex) + 1;
+
+if searchSucceeded
+    if ~isnumeric(crcValues) || numel(crcValues) ~= numEstimators || ...
+            any(~isfinite(crcValues(:)))
+        error("nrssb:experiment:InvalidCRCs", ...
+            "A successful search requires one finite CRC value per estimator.");
+    end
+    crcValues = reshape(double(crcValues), 1, []);
+    state.SearchSuccessCount(channelIndex, snrIndex) = ...
+        state.SearchSuccessCount(channelIndex, snrIndex) + 1;
+    state.DecodeAttemptCount(channelIndex, :, snrIndex) = ...
+        state.DecodeAttemptCount(channelIndex, :, snrIndex) + 1;
+    state.PassCount(channelIndex, :, snrIndex) = ...
+        state.PassCount(channelIndex, :, snrIndex) + double(crcValues == 0);
+else
+    if ~isempty(crcValues)
+        error("nrssb:experiment:UnexpectedCRCs", ...
+            "CRC results must be empty when synchronization fails.");
+    end
+    state.SearchFailureCount(channelIndex, snrIndex) = ...
+        state.SearchFailureCount(channelIndex, snrIndex) + 1;
+end
+end
