@@ -1,0 +1,50 @@
+{
+  "seed": 42,
+  "carrier_frequency_hz": 3500000000.0,
+  "subcarrier_spacing_hz": 30000.0,
+  "num_ssb_subcarriers": 240,
+  "num_ssb_symbols": 4,
+  "symbols_per_ms": 28.0,
+  "multi_burst": {
+    "num_bursts": 2,
+    "t_ssb_ms": 20.0,
+    "supported_t_ssb_ms": [5.0, 10.0, 20.0]
+  },
+  "channel": {
+    "models": [
+      "TDL-A",
+      "TDL-B",
+      "TDL-C",
+      "TDL-D",
+      "TDL-E",
+      "CDL-A",
+      "CDL-B",
+      "CDL-C",
+      "CDL-D",
+      "CDL-E"
+    ],
+    "snr_db_range": [-15.0, 25.0],
+    "delay_spread_ns_range": [30.0, 1000.0],
+    "delay_spread_distribution": "log_uniform",
+    "doppler_hz_range": [0.0, 100.0],
+    "pci_range": [0, 1007],
+    "ssb_index_range": [0, 7],
+    "normalize_channel": true,
+    "device": "cpu"
+  },
+  "rf_impairments": {
+    "enabled": false,
+    "sto_ns_range": [-200.0, 200.0],
+    "cfo_hz_range": [-300.0, 300.0],
+    "rx_gain_db_range": [-6.0, 6.0],
+    "adc_clipping_enabled": true,
+    "adc_clip_sigma": 4.0
+  },
+  "split": {
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "test_ratio": 0.1,
+    "group_by": "realization_id",
+    "seed": 42
+  }
+}
