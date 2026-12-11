@@ -1,0 +1,128 @@
+{
+  "experiment_name": "run_10_final_base",
+  "dataset_path": "results/dataset_final/dataset_final.h5",
+  "out_dir": "results/run_10_final_base",
+  "seed": 20261210,
+  "features": {
+    "pilot_mode": "dmrs_sss",
+    "num_pilots": 271,
+    "input_repr": "interp_mask_3ch",
+    "norm_mode": "rms_only",
+    "temporal_mode": "single_ssb",
+    "in_channels": 3,
+    "apply_rf_impairment_train": true
+  },
+  "training": {
+    "loss": "pbch_dmrs_576_mse",
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "betas": [0.9, 0.999],
+    "weight_decay": 0.0001,
+    "warmup_epochs": 10,
+    "eta_min": 1e-6,
+    "grad_clip_norm": 1.0,
+    "batch_size": 256,
+    "epochs": 300
+  },
+  "models": [
+    {
+      "run_name": "mlp_mixer",
+      "display_label": "MLP-Mixer (N=3, C=64, S=80)",
+      "model_name": "mlp_mixer",
+      "use_channel_tokens": false,
+      "model_kwargs": {
+        "patch_size": [12, 1],
+        "d_model": 64,
+        "num_layers": 3,
+        "token_mlp_dim": 128,
+        "channel_mlp_dim": 256,
+        "dropout": 0.0
+      }
+    },
+    {
+      "run_name": "mlp_mixer_L1_d01",
+      "display_label": "MLP-Mixer (L=1, C=64, drop=0.1)",
+      "model_name": "mlp_mixer",
+      "use_channel_tokens": false,
+      "model_kwargs": {
+        "patch_size": [12, 1],
+        "d_model": 64,
+        "num_layers": 1,
+        "token_mlp_dim": 128,
+        "channel_mlp_dim": 256,
+        "dropout": 0.1
+      }
+    },
+    {
+      "run_name": "mlp_mixer_L1_d00",
+      "display_label": "MLP-Mixer (L=1, C=64, drop=0.0)",
+      "model_name": "mlp_mixer",
+      "use_channel_tokens": false,
+      "model_kwargs": {
+        "patch_size": [12, 1],
+        "d_model": 64,
+        "num_layers": 1,
+        "token_mlp_dim": 128,
+        "channel_mlp_dim": 256,
+        "dropout": 0.0
+      }
+    },
+    {
+      "run_name": "vit_blind",
+      "display_label": "ViT (Blind, L=1, d=128, S=80)",
+      "model_name": "ce_vit",
+      "use_channel_tokens": false,
+      "model_kwargs": {
+        "patch_size": [12, 1],
+        "d_model": 128,
+        "num_heads": 4,
+        "num_layers": 1,
+        "mlp_ratio": 2.0,
+        "use_channel_tokens": false,
+        "output_mode": "full",
+        "use_cls_token": false,
+        "num_registers": 0
+      }
+    },
+    {
+      "run_name": "ce_vit_token",
+      "display_label": "CE-ViT (Token, L=1, d=128, S=80)",
+      "model_name": "ce_vit",
+      "use_channel_tokens": true,
+      "model_kwargs": {
+        "patch_size": [12, 1],
+        "d_model": 128,
+        "num_heads": 4,
+        "num_layers": 1,
+        "mlp_ratio": 2.0,
+        "use_channel_tokens": true,
+        "output_mode": "full",
+        "use_cls_token": false,
+        "num_registers": 0
+      }
+    }
+  ],
+  "baselines": [
+    "LS + 2D Interp (271 RE)",
+    "Empirical Oracle 2D LMMSE (271 RE)"
+  ],
+  "evaluation": {
+    "regimes": ["Impaired_Test", "Clean_Test"],
+    "snr_bins": [
+      [-15.0, -10.0],
+      [-10.0, -5.0],
+      [-5.0, 0.0],
+      [0.0, 5.0],
+      [5.0, 10.0],
+      [10.0, 15.0],
+      [15.0, 20.0],
+      [20.0, 25.0]
+    ],
+    "doppler_bins": [
+      [0.0, 30.0],
+      [30.0, 100.0],
+      [100.0, 200.0],
+      [200.0, 400.0]
+    ]
+  }
+}

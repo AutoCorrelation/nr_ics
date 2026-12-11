@@ -94,6 +94,36 @@ def nmse_full(
     return float(nmse_lin), float(nmse_db)
 
 
+def nmse_pbch_dmrs_576(
+    h_est: np.ndarray,
+    h_true: np.ndarray,
+) -> tuple[float, float]:
+    """Compute linear and dB NMSE across the 576 PBCH+DM-RS REs (symbols 1, 2 outer, 3)."""
+    he = _validate_ssb_grid(h_est, "h_est")
+    ht = _validate_ssb_grid(h_true, "h_true")
+
+    err_sym1 = he[:, 1] - ht[:, 1]
+    err_sym2_lo = he[:48, 2] - ht[:48, 2]
+    err_sym2_hi = he[192:, 2] - ht[192:, 2]
+    err_sym3 = he[:, 3] - ht[:, 3]
+
+    num = float(
+        np.sum(np.abs(err_sym1) ** 2)
+        + np.sum(np.abs(err_sym2_lo) ** 2)
+        + np.sum(np.abs(err_sym2_hi) ** 2)
+        + np.sum(np.abs(err_sym3) ** 2)
+    )
+    den = float(
+        np.sum(np.abs(ht[:, 1]) ** 2)
+        + np.sum(np.abs(ht[:48, 2]) ** 2)
+        + np.sum(np.abs(ht[192:, 2]) ** 2)
+        + np.sum(np.abs(ht[:, 3]) ** 2)
+    )
+    nmse_lin = num / max(den, _EPS)
+    nmse_db = 10.0 * math.log10(max(nmse_lin, _EPS))
+    return float(nmse_lin), float(nmse_db)
+
+
 def pbch_evm_percent(eq_symbols: np.ndarray) -> float:
     """Compute QPSK EVM (%) against hard-sliced ideal QPSK ``(±1 ± j) / sqrt(2)``."""
     sym = np.asarray(eq_symbols, dtype=np.complex128).ravel()
@@ -292,30 +322,37 @@ def profile_model_complexity(
     device: str = "cpu",
     warmup: int = 3,
     runs: int = 10,
+    forward_kwargs: Mapping[str, Any] | None = None,
 ) -> dict[str, int | float]:
     """Profile exact parameter count, forward MACs/FLOPs, and per-SSB inference latency.
 
     Counts MACs via forward hooks on ``nn.Conv2d``, ``nn.ConvTranspose2d``,
-    ``nn.Linear``, and ``nn.MultiheadAttention``. Reports per-SSB MACs, FLOPs
-    (``2 * macs``), and mean latency in milliseconds.
+    ``nn.Linear``, ``nn.MultiheadAttention``, and custom ``MultiHeadSelfAttention``
+    (exact ``QK^T`` + ``Attn@V`` matmul MACs without double-counting ``qkv``/``proj``).
+    Reports per-SSB MACs, attention MACs, FLOPs (``2 * macs``), and mean latency in ms.
 
     Parameters
     ----------
     model : torch.nn.Module
         PyTorch model to profile.
     input_shape : tuple[int, ...]
-        Input tensor shape including leading batch dimension (e.g. ``(1, 4, 240, 4)``).
+        Input tensor shape including leading batch dimension (e.g. ``(1, 2, 576, 1)``).
     device : str, default "cpu"
         Target execution device (``"cpu"`` or ``"cuda"``).
     warmup : int, default 3
         Number of warmup forward passes before timing.
     runs : int, default 10
         Number of timed forward passes.
+    forward_kwargs : Mapping[str, Any] | None, optional
+        Optional keyword arguments passed to ``model(dummy, **kw)`` (e.g.,
+        ``{"channel_params": torch.zeros(1, 3)}``). Tensor values are moved
+        to ``device`` automatically.
 
     Returns
     -------
     dict[str, int | float]
-        Dictionary with keys ``params``, ``macs``, ``flops``, ``latency_ms``.
+        Dictionary with keys ``params``, ``macs``, ``attn_macs``, ``flops``,
+        ``attn_flops``, and ``latency_ms``.
     """
     if len(input_shape) == 0 or any(int(d) <= 0 for d in input_shape):
         raise ValueError(f"input_shape must have positive dimensions, got {input_shape}")
@@ -323,6 +360,8 @@ def profile_model_complexity(
         raise ValueError(f"runs must be >= 1, got {runs}")
     if warmup < 0:
         raise ValueError(f"warmup must be >= 0, got {warmup}")
+
+    from src.models.ce_vit import MultiHeadSelfAttention
 
     target_device = torch.device(device)
     was_training = model.training
@@ -332,6 +371,11 @@ def profile_model_complexity(
     params = int(sum(p.numel() for p in model.parameters()))
     batch_size = max(int(input_shape[0]), 1)
 
+    kw_device: dict[str, Any] = {}
+    if forward_kwargs:
+        for k, v in forward_kwargs.items():
+            kw_device[k] = v.to(target_device) if isinstance(v, torch.Tensor) else v
+
     # Identify out_proj Linear children of MultiheadAttention to avoid double counting
     mha_out_projs: set[int] = set()
     for mod in model.modules():
@@ -339,6 +383,7 @@ def profile_model_complexity(
             mha_out_projs.add(id(mod.out_proj))
 
     total_macs = 0
+    attn_macs_total = 0
     handles: list[torch.utils.hooks.RemovableHandle] = []
 
     def _conv2d_hook(mod: nn.Conv2d, _inp: tuple[Any, ...], out: torch.Tensor) -> None:
@@ -372,7 +417,7 @@ def profile_model_complexity(
     def _mha_hook(
         mod: nn.MultiheadAttention, inp: tuple[Any, ...], _out: Any
     ) -> None:
-        nonlocal total_macs
+        nonlocal total_macs, attn_macs_total
         if len(inp) < 3 or not isinstance(inp[0], torch.Tensor):
             return
         q, k, _v = inp[0], inp[1], inp[2]
@@ -391,6 +436,23 @@ def profile_model_complexity(
         attn_macs = b * (2 * l_len * s_len * e_dim)
         out_proj_macs = b * l_len * e_dim * e_dim
         total_macs += int(proj_macs + attn_macs + out_proj_macs)
+        attn_macs_total += int(attn_macs)
+
+    def _custom_mhsa_hook(
+        _mod: MultiHeadSelfAttention, inp: tuple[Any, ...], _out: Any
+    ) -> None:
+        nonlocal total_macs, attn_macs_total
+        if not inp or not isinstance(inp[0], torch.Tensor):
+            return
+        x = inp[0]
+        if x.ndim != 3:
+            return
+        b, seq_len, dim = x.shape
+        # qkv and proj nn.Linear children are counted by _linear_hook;
+        # add exact QK^T + Attn@V matmul MACs: 2 * B * H * S^2 * d_k = 2 * B * S^2 * d_model.
+        am = int(2 * b * seq_len * seq_len * dim)
+        total_macs += am
+        attn_macs_total += am
 
     try:
         for mod in model.modules():
@@ -402,15 +464,19 @@ def profile_model_complexity(
                 handles.append(mod.register_forward_hook(_linear_hook))
             elif isinstance(mod, nn.MultiheadAttention):
                 handles.append(mod.register_forward_hook(_mha_hook))
+            elif isinstance(mod, MultiHeadSelfAttention):
+                handles.append(mod.register_forward_hook(_custom_mhsa_hook))
 
         dummy = torch.zeros(input_shape, dtype=torch.float32, device=target_device)
 
         with torch.no_grad():
             # Single pass to accumulate MACs
-            _ = model(dummy)
+            _ = model(dummy, **kw_device)
 
         per_ssb_macs = int(round(total_macs / batch_size))
+        per_ssb_attn_macs = int(round(attn_macs_total / batch_size))
         per_ssb_flops = int(2 * per_ssb_macs)
+        per_ssb_attn_flops = int(2 * per_ssb_attn_macs)
 
         # Remove hooks before latency measurement so hook overhead is excluded
         for h in handles:
@@ -420,13 +486,13 @@ def profile_model_complexity(
         use_cuda = target_device.type == "cuda"
         with torch.no_grad():
             for _ in range(warmup):
-                _ = model(dummy)
+                _ = model(dummy, **kw_device)
             if use_cuda:
                 torch.cuda.synchronize(target_device)
 
             t0 = time.perf_counter()
             for _ in range(runs):
-                _ = model(dummy)
+                _ = model(dummy, **kw_device)
             if use_cuda:
                 torch.cuda.synchronize(target_device)
             elapsed_s = time.perf_counter() - t0
@@ -440,13 +506,16 @@ def profile_model_complexity(
     return {
         "params": params,
         "macs": per_ssb_macs,
+        "attn_macs": per_ssb_attn_macs,
         "flops": per_ssb_flops,
+        "attn_flops": per_ssb_attn_flops,
         "latency_ms": latency_ms,
     }
 
 
 __all__ = [
     "nmse_pbch",
+    "nmse_pbch_dmrs_576",
     "nmse_full",
     "pbch_evm_percent",
     "decode_pbch_with_ce",

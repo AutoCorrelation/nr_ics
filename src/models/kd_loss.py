@@ -134,3 +134,59 @@ class CombinedKDLoss(nn.Module):
             metrics["loss_feat"] = 0.0
 
         return loss_total, metrics
+
+
+def build_pbch_dmrs_576_mask() -> torch.Tensor:
+    """Build the 3GPP TS 38.211 576-RE PBCH+DM-RS mask ``[1, 1, 240, 4]`` (float32).
+
+    Covers symbol 1 (240 REs), symbol 2 outer PBCH bands ``k=0..47`` and
+    ``k=192..239`` (96 REs), and symbol 3 (240 REs), excluding symbol 0
+    (PSS/Guard) and symbol 2 center (SSS/Guard).
+    """
+    mask = torch.zeros((1, 1, 240, 4), dtype=torch.float32)
+    mask[:, :, :, 1] = 1.0
+    mask[:, :, 0:48, 2] = 1.0
+    mask[:, :, 192:240, 2] = 1.0
+    mask[:, :, :, 3] = 1.0
+    return mask
+
+
+def masked_pbch_mse_loss(
+    pred: torch.Tensor,
+    target: torch.Tensor,
+    pbch_mask: torch.Tensor,
+) -> torch.Tensor:
+    """Compute element-wise MSE strictly over masked PBCH+DM-RS RE positions.
+
+    Args:
+        pred: Predicted channel tensor of shape ``[B, 2, 240, 4]``.
+        target: Ground-truth channel tensor of shape ``[B, 2, 240, 4]``.
+        pbch_mask: Binary/float mask broadcastable to ``[B, 1, 240, 4]``.
+    """
+    if pred.ndim != 4 or pred.shape[1:] != (2, 240, 4):
+        raise ValueError(
+            f"Expected pred shape [B, 2, 240, 4], got {tuple(pred.shape)}"
+        )
+    if target.shape != pred.shape:
+        raise ValueError(
+            f"Shape mismatch: pred {tuple(pred.shape)} vs target {tuple(target.shape)}"
+        )
+
+    expected_mask_shape = (pred.shape[0], 1, 240, 4)
+    try:
+        bcast_shape = torch.broadcast_shapes(pbch_mask.shape, expected_mask_shape)
+    except RuntimeError as exc:
+        raise ValueError(
+            f"pbch_mask shape {tuple(pbch_mask.shape)} is not broadcastable to "
+            f"{expected_mask_shape}"
+        ) from exc
+    if bcast_shape != expected_mask_shape:
+        raise ValueError(
+            f"pbch_mask shape {tuple(pbch_mask.shape)} must broadcast to "
+            f"{expected_mask_shape}, got {bcast_shape}"
+        )
+
+    mask = pbch_mask.to(dtype=pred.dtype, device=pred.device).expand(expected_mask_shape)
+    sq_err = (pred - target) ** 2 * mask
+    denom = (mask.sum() * float(pred.shape[1])).clamp_min(1.0)
+    return sq_err.sum() / denom

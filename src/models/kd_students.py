@@ -17,6 +17,12 @@ Paper Grounding:
       for Channel Estimation and Signal Detection in OFDM Systems," IEEE WCL,
       vol. 7, no. 1, pp. 114-117, Feb. 2018 (baseline inspiration for
       ``CompactYeDNNStudent``).
+    - Ilya Tolstikhin, Neil Houlsby, Alexander Kolesnikov, Lucas Beyer,
+      Xiaohua Zhai, Thomas Unterthiner, Jessica Yung, Andreas Steiner,
+      Daniel Keysers, Jakob Uszkoreit, Mario Lucic, and Alexey Dosovitskiy,
+      "MLP-Mixer: An all-MLP Architecture for Vision," NeurIPS 2021, Sec. 2
+      Eq. (1) & p. 3 (token-mixing and channel-mixing architecture and optional
+      omission of explicit positional embeddings in ``PatchMixerDNNStudent``).
 
 All Student models share the unified Early Fusion I/O contract:
     Input:  ``[B, in_channels, 240, 4]`` (default ``in_channels=3``:
@@ -188,10 +194,21 @@ class _MixerBlock(nn.Module):
 class PatchMixerDNNStudent(nn.Module):
     """Pure-Linear MLP-Mixer DNN Student aligned 1:1 with CE-ViT's 48 patches.
 
-    Contains NO self-attention layers. Includes a FitNets feature projection
-    head ``self.feature_proj: Linear(d_model, teacher_dim)`` mapping student
-    patch tokens ``[B, 48, 64]`` to CE-ViT teacher token space ``[B, 48, 128]``
-    for Feature-Based KD (Gou et al., IJCV 2021 Sec. 2.2 Eq. 4 & Table 1).
+    Based on Ilya Tolstikhin et al., "MLP-Mixer: An all-MLP Architecture for
+    Vision," NeurIPS 2021, Sec. 2 Eq. (1). Contains NO self-attention layers.
+    Includes a FitNets feature projection head ``self.feature_proj:
+    Linear(d_model, teacher_dim)`` mapping student patch tokens ``[B, 48, 64]``
+    to CE-ViT teacher token space ``[B, 48, 128]`` for Feature-Based KD
+    (Gou et al., IJCV 2021 Sec. 2.2 Eq. 4 & Table 1).
+
+    Args:
+        use_pos_embed: When ``True`` (default), adds a learnable positional
+            embedding ``[1, num_patches, d_model]`` (``60,968`` params for
+            default SSB settings), preserving exact ``state_dict`` compatibility
+            with ``run_03`` and ``run_04_ep300`` checkpoints. When ``False``
+            (faithful to Tolstikhin et al., NeurIPS 2021 Sec. 2 p. 3, since
+            token-mixing MLPs are inherently sensitive to patch order), sets
+            ``self.pos_embed = None`` (``57,896`` params).
     """
 
     def __init__(
@@ -205,6 +222,7 @@ class PatchMixerDNNStudent(nn.Module):
         token_mlp_dim: int = 48,
         channel_mlp_dim: int = 128,
         teacher_dim: int = 128,
+        use_pos_embed: bool = True,
     ) -> None:
         super().__init__()
         if in_channels <= 0:
@@ -230,13 +248,19 @@ class PatchMixerDNNStudent(nn.Module):
         self.token_mlp_dim = token_mlp_dim
         self.channel_mlp_dim = channel_mlp_dim
         self.teacher_dim = teacher_dim
+        self.use_pos_embed = bool(use_pos_embed)
 
         patch_in_dim = in_channels * patch_f * patch_t
         patch_out_dim = 2 * patch_f * patch_t
 
         self.input_proj = nn.Linear(patch_in_dim, d_model)
-        self.pos_embed = nn.Parameter(torch.zeros(1, self.num_patches, d_model))
-        nn.init.trunc_normal_(self.pos_embed, std=0.02)
+        if self.use_pos_embed:
+            self.pos_embed: nn.Parameter | None = nn.Parameter(
+                torch.zeros(1, self.num_patches, d_model)
+            )
+            nn.init.trunc_normal_(self.pos_embed, std=0.02)
+        else:
+            self.register_parameter("pos_embed", None)
 
         self.mixer_blocks = nn.ModuleList(
             [
@@ -284,7 +308,9 @@ class PatchMixerDNNStudent(nn.Module):
                 f"got {tuple(x.shape)}"
             )
         patches = self._patchify(x)
-        tokens = self.input_proj(patches) + self.pos_embed
+        tokens = self.input_proj(patches)
+        if self.pos_embed is not None:
+            tokens = tokens + self.pos_embed
         for block in self.mixer_blocks:
             tokens = block(tokens)
         return tokens

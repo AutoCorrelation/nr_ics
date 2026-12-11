@@ -1,0 +1,72 @@
+{
+  "experiment_name": "run_14_simple_mlp_243_144re",
+  "dataset_path": "results/dataset_3gpp_3p5g/dataset_3gpp_3p5g.h5",
+  "baselines_dir": "results/baselines_3gpp_3p5g",
+  "run11_dir": "results/run_11_3gpp_3p5g_144re",
+  "run12_dir": "results/run_12_sp_sepmixer_144re",
+  "run13_dir": "results/run_13_sp_sepmixer_v2_144re",
+  "output_dir": "results/run_14_simple_mlp_243_144re",
+  "pilot_mode": "dmrs_only",
+  "num_pilots": 144,
+  "input_representation": "raw_ls_144re_288_no_norm_no_align",
+  "norm_mode": "none",
+  "phase_align_mode": "none",
+  "output_representation": "243x4_pci_mod4_crop_to_240x4",
+  "loss": "standard_576_re_pbch_dmrs_mse",
+  "training": {
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "betas": [0.9, 0.999],
+    "weight_decay": 0.0001,
+    "scheduler": "warmup_cosine",
+    "warmup_epochs": 10,
+    "eta_min": 1e-06,
+    "grad_clip_norm": 1.0,
+    "batch_size": 256,
+    "epochs": 300,
+    "checkpoint_metric": "val_mean_nmse_576_db"
+  },
+  "models": [
+    {
+      "run_name": "simple_mlp_243_raw_ls",
+      "method_key": "simple_mlp_243",
+      "display_label": "ExplicitCropMLP (288->1944, Raw LS, drop=0.0)",
+      "short_label": "ExplicitCropMLP (drop=0.0)",
+      "ablation_group": "SimpleMLP-243",
+      "model_name": "simple_mlp_243",
+      "model_kwargs": {
+        "in_features": 288,
+        "hidden_dims": [500, 250, 120],
+        "out_freq": 243,
+        "crop_freq": 240,
+        "grid_time": 4,
+        "dropout": 0.0
+      }
+    },
+    {
+      "run_name": "simple_mlp_243_drop01",
+      "method_key": "simple_mlp_243_drop01",
+      "display_label": "ExplicitCropMLP (288->1944, Raw LS, drop=0.1)",
+      "short_label": "ExplicitCropMLP (drop=0.1)",
+      "ablation_group": "SimpleMLP-243",
+      "model_name": "simple_mlp_243",
+      "model_kwargs": {
+        "in_features": 288,
+        "hidden_dims": [500, 250, 120],
+        "out_freq": 243,
+        "crop_freq": 240,
+        "grid_time": 4,
+        "dropout": 0.1
+      }
+    }
+  ],
+  "evaluation": {
+    "sweep_seed": 42,
+    "suite_trials": 40,
+    "sweep_trials": 80,
+    "cal_trials": 300,
+    "sweep_batch_size": 64,
+    "plot_snr_db": 0.0
+  }
+}

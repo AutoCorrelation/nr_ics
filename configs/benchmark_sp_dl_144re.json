@@ -1,0 +1,232 @@
+{
+  "experiment_name": "run_12_sp_sepmixer_144re",
+  "dataset_path": "results/dataset_3gpp_3p5g/dataset_3gpp_3p5g.h5",
+  "baselines_dir": "results/baselines_3gpp_3p5g",
+  "run11_dir": "results/run_11_3gpp_3p5g_144re",
+  "output_dir": "results/run_12_sp_sepmixer_144re",
+  "pilot_mode": "dmrs_only",
+  "num_pilots": 144,
+  "input_representation": "sp_frontend_5ch_plus_zsp_4d",
+  "norm_mode": "rms_only",
+  "token_layout": "pbch_48rb_only",
+  "num_tokens": 48,
+  "patch_size": [12, 1],
+  "io_shape": [5, 576, 1],
+  "loss": "standard_576_re_pbch_dmrs_mse",
+  "sp_frontend": {
+    "l_pos": 13,
+    "l_neg": 12,
+    "tau_low": 0.9,
+    "tau_gate": 0.25,
+    "omega_f_max": 0.15,
+    "dphi_t_max": 0.25,
+    "eps": 1e-08
+  },
+  "training": {
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "betas": [0.9, 0.999],
+    "weight_decay": 0.0001,
+    "scheduler": "warmup_cosine",
+    "warmup_epochs": 10,
+    "eta_min": 1e-06,
+    "grad_clip_norm": 1.0,
+    "batch_size": 256,
+    "epochs": 300,
+    "checkpoint_metric": "val_mean_nmse_576_db"
+  },
+  "a1_stage_a_ablations": [
+    {
+      "run_name": "A1_balanced_13_12",
+      "method_key": "A1_balanced_13_12",
+      "display_label": "A1: Stage-A Only (L+=13, L-=12, w=0.15)",
+      "short_label": "A1 (13/12, 0.15)",
+      "ablation_group": "A1",
+      "sp_config": {
+        "l_pos": 13,
+        "l_neg": 12,
+        "tau_low": 0.9,
+        "tau_gate": 0.25,
+        "omega_f_max": 0.15,
+        "dphi_t_max": 0.25,
+        "eps": 1e-08
+      }
+    },
+    {
+      "run_name": "A1_asym_21_4",
+      "method_key": "A1_asym_21_4",
+      "display_label": "A1: Stage-A Only (L+=21, L-=4, w=0.15)",
+      "short_label": "A1 (21/4, 0.15)",
+      "ablation_group": "A1",
+      "sp_config": {
+        "l_pos": 21,
+        "l_neg": 4,
+        "tau_low": 0.9,
+        "tau_gate": 0.25,
+        "omega_f_max": 0.15,
+        "dphi_t_max": 0.25,
+        "eps": 1e-08
+      }
+    },
+    {
+      "run_name": "A1_balanced_w020",
+      "method_key": "A1_balanced_w020",
+      "display_label": "A1: Stage-A Only (L+=13, L-=12, w=0.20)",
+      "short_label": "A1 (13/12, 0.20)",
+      "ablation_group": "A1",
+      "sp_config": {
+        "l_pos": 13,
+        "l_neg": 12,
+        "tau_low": 0.9,
+        "tau_gate": 0.25,
+        "omega_f_max": 0.2,
+        "dphi_t_max": 0.25,
+        "eps": 1e-08
+      }
+    }
+  ],
+  "models": [
+    {
+      "run_name": "sp_sepmixer_base",
+      "method_key": "sp_sepmixer_base",
+      "display_label": "SP-SepMixer-Base (d=40)",
+      "short_label": "SP-SepMixer-Base",
+      "ablation_group": "A4-Base",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 40,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "zero_gap",
+        "se_bias": true
+      }
+    },
+    {
+      "run_name": "sp_sepmixer_tiny",
+      "method_key": "sp_sepmixer_tiny",
+      "display_label": "SP-SepMixer-Tiny (d=32)",
+      "short_label": "SP-SepMixer-Tiny",
+      "ablation_group": "A4-Tiny",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 32,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "zero_gap",
+        "se_bias": true
+      }
+    },
+    {
+      "run_name": "sp_sepmixer_plus",
+      "method_key": "sp_sepmixer_plus",
+      "display_label": "SP-SepMixer-Plus (d=48)",
+      "short_label": "SP-SepMixer-Plus",
+      "ablation_group": "A4-Plus",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 48,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "zero_gap",
+        "se_bias": true
+      }
+    },
+    {
+      "run_name": "a0_convsep_ls2ch",
+      "method_key": "a0_convsep_ls2ch",
+      "display_label": "A0: ConvSep-LS2ch (d=40, no Stage-A)",
+      "short_label": "A0 (LS-2ch)",
+      "ablation_group": "A0",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": false,
+      "use_sp_film": false,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 2,
+        "d_model": 40,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": false,
+        "gap_mode": "zero_gap",
+        "se_bias": true
+      }
+    },
+    {
+      "run_name": "a2_sp_sepmixer_nofilm",
+      "method_key": "a2_sp_sepmixer_nofilm",
+      "display_label": "A2: SP-SepMixer No-FiLM (d=40)",
+      "short_label": "A2 (No-FiLM)",
+      "ablation_group": "A2",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": false,
+      "sweep_enabled": false,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 40,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": false,
+        "gap_mode": "zero_gap",
+        "se_bias": true
+      }
+    },
+    {
+      "run_name": "a3_sp_sepmixer_bridge",
+      "method_key": "a3_sp_sepmixer_bridge",
+      "display_label": "A3: SP-SepMixer Bridge-Gap (d=40)",
+      "short_label": "A3 (Bridge-Gap)",
+      "ablation_group": "A3",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": false,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 40,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "bridge_gap",
+        "se_bias": true
+      }
+    }
+  ],
+  "evaluation": {
+    "sweep_seed": 42,
+    "suite_trials": 40,
+    "sweep_trials": 80,
+    "cal_trials": 300,
+    "sweep_batch_size": 64,
+    "plot_snr_db": 0.0,
+    "omit_cpu_latency": true,
+    "sweep_models": [
+      "sp_sepmixer_tiny",
+      "sp_sepmixer_base",
+      "sp_sepmixer_plus",
+      "a0_convsep_ls2ch"
+    ]
+  }
+}

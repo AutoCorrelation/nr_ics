@@ -21,45 +21,65 @@ from src.models.kd_students import (
     FlatResMLPStudent,
     PatchMixerDNNStudent,
 )
+from src.models.mlp_mixer import MLPMixer
 from src.models.reesnet import ReEsNet
+from src.models.simple_mlp_243 import ExplicitCropMLP
+from src.models.sp_sepmixer import ConvSepSSBNet, SPSepMixer
 from src.models.yednn import YeDNN
 
 SUPPORTED_MODELS = (
     "reesnet",
     "yednn",
     "ce_vit",
+    "mlp_mixer",
     "flat_resmlp",
     "patch_mixer",
     "compact_yednn",
+    "sp_sepmixer",
+    "conv_sep_ssb",
+    "simple_mlp_243",
 )
 
 
-def build_model(name: str, in_channels: int = 3, **kwargs: Any) -> nn.Module:
+def build_model(name: str, in_channels: int | None = None, **kwargs: Any) -> nn.Module:
     """Instantiate a channel estimation model by canonical name.
 
     Args:
         name: Model identifier (`"reesnet"`, `"yednn"`, `"ce_vit"`,
-            `"flat_resmlp"`, `"patch_mixer"`, or `"compact_yednn"`).
-        in_channels: Number of input feature channels for Early Fusion
-            (e.g. 3 for single_ssb, 6 or 8 for multi_burst).
+            `"mlp_mixer"`, `"flat_resmlp"`, `"patch_mixer"`, `"compact_yednn"`,
+            `"sp_sepmixer"`, or `"conv_sep_ssb"`).
+        in_channels: Number of input feature channels (defaults to 5 for
+            `"sp_sepmixer"`/`"conv_sep_ssb"` and 3 for Early Fusion models).
         **kwargs: Additional model-specific keyword arguments.
 
     Returns:
         Instantiated `torch.nn.Module`.
     """
     key = name.strip().lower()
+    if key == "sp_sepmixer":
+        resolved_in = 5 if in_channels is None else in_channels
+        return SPSepMixer(in_channels=resolved_in, **kwargs)
+    if key == "conv_sep_ssb":
+        resolved_in = 5 if in_channels is None else in_channels
+        return ConvSepSSBNet(in_channels=resolved_in, **kwargs)
+    if key == "simple_mlp_243":
+        return ExplicitCropMLP(**kwargs)
+
+    resolved_in = 3 if in_channels is None else in_channels
     if key == "reesnet":
-        return ReEsNet(in_channels=in_channels, **kwargs)
+        return ReEsNet(in_channels=resolved_in, **kwargs)
     if key == "yednn":
-        return YeDNN(in_channels=in_channels, **kwargs)
+        return YeDNN(in_channels=resolved_in, **kwargs)
     if key == "ce_vit":
-        return CEViT(in_channels=in_channels, **kwargs)
+        return CEViT(in_channels=resolved_in, **kwargs)
+    if key == "mlp_mixer":
+        return MLPMixer(in_channels=resolved_in, **kwargs)
     if key == "flat_resmlp":
-        return FlatResMLPStudent(in_channels=in_channels, **kwargs)
+        return FlatResMLPStudent(in_channels=resolved_in, **kwargs)
     if key == "patch_mixer":
-        return PatchMixerDNNStudent(in_channels=in_channels, **kwargs)
+        return PatchMixerDNNStudent(in_channels=resolved_in, **kwargs)
     if key == "compact_yednn":
-        return CompactYeDNNStudent(in_channels=in_channels, **kwargs)
+        return CompactYeDNNStudent(in_channels=resolved_in, **kwargs)
     raise ValueError(
         f"Unknown model name {name!r}. Supported models: {SUPPORTED_MODELS}"
     )

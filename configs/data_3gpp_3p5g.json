@@ -1,0 +1,55 @@
+{
+  "seed": 20261215,
+  "carrier_frequency_hz": 3500000000.0,
+  "subcarrier_spacing_hz": 30000.0,
+  "n_fft": 1024,
+  "n_cp": 72,
+  "sampling_frequency_hz": 30720000.0,
+  "num_ssb_subcarriers": 240,
+  "num_ssb_symbols": 4,
+  "num_bursts": 1,
+  "antenna": {
+    "num_tx_ant": 1,
+    "num_rx_ant": 1,
+    "config_label": "1T1R"
+  },
+  "channel": {
+    "models": [
+      "CDL-C",
+      "CDL-D"
+    ],
+    "stratified_models": true,
+    "delay_spread_ns_range": [50.0, 400.0],
+    "delay_spread_distribution": "log_uniform",
+    "ue_speed_kmh_range": [0.0, 150.0],
+    "ue_speed_mixture_kmh": [
+      [0.0, 10.0, 0.30],
+      [10.0, 50.0, 0.40],
+      [50.0, 150.0, 0.30]
+    ],
+    "snr_db_range": [-15.0, 10.0],
+    "snr_definition": "per_active_ssb_re_rx_snr_es_n0",
+    "pci_range": [0, 1007],
+    "ssb_index_range": [0, 7],
+    "normalize_channel": true,
+    "device": "auto"
+  },
+  "time_domain_impairments": {
+    "enabled": true,
+    "include_cp_isi": true,
+    "include_cfo_ici": true,
+    "pad_adjacent_symbols": true,
+    "cfo_bs_ppm_range": [-0.05, 0.05],
+    "cfo_ue_ppm_range": [-0.1, 0.1],
+    "sto_samples_range": [-8.0, 8.0],
+    "sto_sign_convention": "positive_late_fft_window"
+  },
+  "split": {
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "test_ratio": 0.1,
+    "group_by": "realization_id",
+    "stratify_by": "channel_model",
+    "seed": 20261215
+  }
+}

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
+import sionna.phy
 import torch
 from sionna.phy.channel import cir_to_ofdm_channel, subcarrier_frequencies, tr38901
 
@@ -49,6 +50,69 @@ def doppler_hz_to_speed_mps(
             f"carrier_frequency_hz must be positive, got {carrier_frequency_hz}"
         )
     return float(doppler_hz) * SPEED_OF_LIGHT_MPS / float(carrier_frequency_hz)
+
+
+def quantize_doppler_adaptive(doppler_hz: float) -> float:
+    """Quantize Doppler shift into adaptive bins preserving low-speed resolution."""
+    d = float(doppler_hz)
+    if d <= 0.0:
+        return 0.0
+    if d <= 30.0:
+        return float(round(d / 1.0) * 1.0)
+    if d <= 100.0:
+        return float(round(d / 2.0) * 2.0)
+    return float(round(d / 5.0) * 5.0)
+
+
+def _validate_mixture_tiers(
+    raw: Optional[Sequence[Sequence[float]]],
+    name: str,
+    *,
+    strictly_positive_lo: bool = False,
+    non_negative_lo: bool = False,
+) -> Optional[Tuple[Tuple[float, float, float], ...]]:
+    """Validate and normalize mixture strata ``(lo, hi, weight)``."""
+    if raw is None:
+        return None
+    tiers: List[Tuple[float, float, float]] = []
+    weight_sum = 0.0
+    for tier in raw:
+        if len(tier) != 3:
+            raise ValueError(
+                f"Each {name} tier must have length 3 (lo, hi, weight), got {tier}"
+            )
+        lo, hi, weight = float(tier[0]), float(tier[1]), float(tier[2])
+        if strictly_positive_lo and lo <= 0.0:
+            raise ValueError(f"{name} tier lo must be > 0, got {(lo, hi, weight)}")
+        if non_negative_lo and lo < 0.0:
+            raise ValueError(f"{name} tier lo must be >= 0, got {(lo, hi, weight)}")
+        if lo > hi:
+            raise ValueError(f"{name} tier has lo > hi: {(lo, hi, weight)}")
+        if weight <= 0.0:
+            raise ValueError(f"{name} tier weight must be > 0, got {(lo, hi, weight)}")
+        weight_sum += weight
+        tiers.append((lo, hi, weight))
+    if not tiers:
+        raise ValueError(f"{name} must be non-empty when provided.")
+    if not math.isclose(weight_sum, 1.0, abs_tol=1e-6):
+        raise ValueError(f"{name} weights must sum to 1.0, got {weight_sum}")
+    return tuple(tiers)
+
+
+def _sample_mixture(
+    rng: np.random.Generator,
+    mixture: Tuple[Tuple[float, float, float], ...],
+    *,
+    log_uniform: bool = False,
+) -> float:
+    """Sample a scalar from a weighted mixture of uniform or log-uniform tiers."""
+    weights = np.asarray([t[2] for t in mixture], dtype=np.float64)
+    weights = weights / np.sum(weights)
+    tier_idx = int(rng.choice(len(mixture), p=weights))
+    lo, hi, _ = mixture[tier_idx]
+    if log_uniform:
+        return float(math.exp(rng.uniform(math.log(lo), math.log(hi))))
+    return float(rng.uniform(lo, hi))
 
 
 def generate_default_tx_grid(
@@ -92,8 +156,11 @@ class ChannelConfig:
     models: Tuple[str, ...] = SUPPORTED_CHANNEL_MODELS
     snr_db_range: Tuple[float, float] = (-15.0, 25.0)
     delay_spread_ns_range: Tuple[float, float] = (30.0, 1000.0)
+    delay_spread_mixture_ns: Optional[Tuple[Tuple[float, float, float], ...]] = None
     doppler_hz_range: Tuple[float, float] = (0.0, 100.0)
     doppler_strata_hz: Optional[Tuple[Tuple[float, float], ...]] = None
+    doppler_mixture_hz: Optional[Tuple[Tuple[float, float, float], ...]] = None
+    snr_mixture_db: Optional[Tuple[Tuple[float, float, float], ...]] = None
     pci_range: Tuple[int, int] = (0, 1007)
     ssb_index_range: Tuple[int, int] = (0, 7)
     normalize_channel: bool = True
@@ -103,6 +170,9 @@ class ChannelConfig:
     rx_gain_db_range: Tuple[float, float] = (-6.0, 6.0)
     adc_clipping_enabled: bool = True
     adc_clip_sigma: float = 4.0
+    residual_cfo_hz_range: Optional[Tuple[float, float]] = None
+    residual_sto_samples_range: Optional[Tuple[float, float]] = None
+    n_fft: int = 1024
     device: str = "cpu"
     seed: int = 42
 
@@ -190,6 +260,43 @@ class ChannelConfig:
             float(self.rx_gain_db_range[0]),
             float(self.rx_gain_db_range[1]),
         )
+        self.delay_spread_mixture_ns = _validate_mixture_tiers(
+            self.delay_spread_mixture_ns,
+            "delay_spread_mixture_ns",
+            strictly_positive_lo=True,
+        )
+        self.doppler_mixture_hz = _validate_mixture_tiers(
+            self.doppler_mixture_hz,
+            "doppler_mixture_hz",
+            non_negative_lo=True,
+        )
+        self.snr_mixture_db = _validate_mixture_tiers(
+            self.snr_mixture_db,
+            "snr_mixture_db",
+        )
+        if self.residual_cfo_hz_range is not None:
+            if len(self.residual_cfo_hz_range) != 2 or self.residual_cfo_hz_range[0] > self.residual_cfo_hz_range[1]:
+                raise ValueError(
+                    f"Invalid residual_cfo_hz_range: {self.residual_cfo_hz_range}"
+                )
+            self.residual_cfo_hz_range = (
+                float(self.residual_cfo_hz_range[0]),
+                float(self.residual_cfo_hz_range[1]),
+            )
+        if self.residual_sto_samples_range is not None:
+            if len(self.residual_sto_samples_range) != 2 or self.residual_sto_samples_range[0] > self.residual_sto_samples_range[1]:
+                raise ValueError(
+                    f"Invalid residual_sto_samples_range: {self.residual_sto_samples_range}"
+                )
+            self.residual_sto_samples_range = (
+                float(self.residual_sto_samples_range[0]),
+                float(self.residual_sto_samples_range[1]),
+            )
+        self.n_fft = int(self.n_fft)
+        if self.n_fft < self.num_ssb_subcarriers:
+            raise ValueError(
+                f"n_fft must be >= {self.num_ssb_subcarriers}, got {self.n_fft}"
+            )
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "ChannelConfig":
@@ -221,6 +328,50 @@ class ChannelConfig:
             if raw_strata is not None
             else None
         )
+        raw_ds_mix = channel.get(
+            "delay_spread_mixture_ns", data.get("delay_spread_mixture_ns", None)
+        )
+        delay_spread_mixture_ns = (
+            tuple((float(s[0]), float(s[1]), float(s[2])) for s in raw_ds_mix)
+            if raw_ds_mix is not None
+            else None
+        )
+        raw_dop_mix = channel.get(
+            "doppler_mixture_hz", data.get("doppler_mixture_hz", None)
+        )
+        doppler_mixture_hz = (
+            tuple((float(s[0]), float(s[1]), float(s[2])) for s in raw_dop_mix)
+            if raw_dop_mix is not None
+            else None
+        )
+        raw_snr_mix = channel.get(
+            "snr_mixture_db", data.get("snr_mixture_db", None)
+        )
+        snr_mixture_db = (
+            tuple((float(s[0]), float(s[1]), float(s[2])) for s in raw_snr_mix)
+            if raw_snr_mix is not None
+            else None
+        )
+        residual_rf = data.get("residual_rf", {})
+        if not isinstance(residual_rf, Mapping):
+            residual_rf = {}
+        raw_res_cfo = residual_rf.get(
+            "cfo_hz_range", data.get("residual_cfo_hz_range", None)
+        )
+        residual_cfo_hz_range = (
+            (float(raw_res_cfo[0]), float(raw_res_cfo[1]))
+            if raw_res_cfo is not None
+            else None
+        )
+        raw_res_sto = residual_rf.get(
+            "sto_samples_range", data.get("residual_sto_samples_range", None)
+        )
+        residual_sto_samples_range = (
+            (float(raw_res_sto[0]), float(raw_res_sto[1]))
+            if raw_res_sto is not None
+            else None
+        )
+        n_fft = int(residual_rf.get("n_fft", data.get("n_fft", 1024)))
 
         return cls(
             carrier_frequency_hz=float(data.get("carrier_frequency_hz", 3.5e9)),
@@ -246,12 +397,15 @@ class ChannelConfig:
                     data.get("delay_spread_ns_range", (30.0, 1000.0)),
                 )
             ),
+            delay_spread_mixture_ns=delay_spread_mixture_ns,
             doppler_hz_range=tuple(
                 channel.get(
                     "doppler_hz_range", data.get("doppler_hz_range", (0.0, 100.0))
                 )
             ),
             doppler_strata_hz=doppler_strata_hz,
+            doppler_mixture_hz=doppler_mixture_hz,
+            snr_mixture_db=snr_mixture_db,
             pci_range=tuple(
                 channel.get("pci_range", data.get("pci_range", (0, 1007)))
             ),
@@ -267,6 +421,9 @@ class ChannelConfig:
             rx_gain_db_range=rx_gain_db_range,
             adc_clipping_enabled=adc_clipping_enabled,
             adc_clip_sigma=adc_clip_sigma,
+            residual_cfo_hz_range=residual_cfo_hz_range,
+            residual_sto_samples_range=residual_sto_samples_range,
+            n_fft=n_fft,
             device=str(channel.get("device", data.get("device", "cpu"))),
             seed=int(data.get("seed", 42)),
         )
@@ -294,6 +451,7 @@ class RealizationParams:
     sto_ns: float = 0.0
     cfo_hz: float = 0.0
     rx_gain_db: float = 0.0
+    sto_samples: float = 0.0
 
 
 @dataclass
@@ -328,7 +486,8 @@ class SionnaSSBChannelGenerator:
         else:
             self.device = self.config.device
 
-        # Seed torch RNG for reproducible Sionna 2.2 channel realizations
+        # Seed Sionna and torch RNGs for reproducible Sionna 2.2 channel realizations
+        sionna.phy.config.seed = self.seed
         torch.manual_seed(self.seed)
         if torch.cuda.is_available() and self.device.startswith("cuda"):
             torch.cuda.manual_seed_all(self.seed)
@@ -385,20 +544,43 @@ class SionnaSSBChannelGenerator:
         """1D array of length ``K * 4`` giving OFDM symbol index for each SSB symbol."""
         return self._burst_symbol_indices.copy()
 
-    def sample_params(self, realization_id: int) -> RealizationParams:
+    def sample_params(
+        self,
+        realization_id: int,
+        channel_model_override: Optional[str] = None,
+    ) -> RealizationParams:
         """Sample a generalized set of physical and optional RF parameters."""
         cfg = self.config
-        model_idx = int(self.rng.integers(0, len(cfg.models)))
-        channel_model = cfg.models[model_idx]
+        if channel_model_override is not None:
+            if channel_model_override not in SUPPORTED_CHANNEL_MODELS:
+                raise ValueError(
+                    f"Unsupported channel_model_override {channel_model_override!r}"
+                )
+            channel_model = str(channel_model_override)
+        else:
+            model_idx = int(self.rng.integers(0, len(cfg.models)))
+            channel_model = cfg.models[model_idx]
 
-        snr_db = float(self.rng.uniform(cfg.snr_db_range[0], cfg.snr_db_range[1]))
+        if cfg.snr_mixture_db is not None:
+            snr_db = _sample_mixture(self.rng, cfg.snr_mixture_db, log_uniform=False)
+        else:
+            snr_db = float(self.rng.uniform(cfg.snr_db_range[0], cfg.snr_db_range[1]))
 
-        # Log-uniform delay spread sampling
-        log_ds_low = math.log(cfg.delay_spread_ns_range[0])
-        log_ds_high = math.log(cfg.delay_spread_ns_range[1])
-        delay_spread_ns = float(math.exp(self.rng.uniform(log_ds_low, log_ds_high)))
+        if cfg.delay_spread_mixture_ns is not None:
+            delay_spread_ns = _sample_mixture(
+                self.rng, cfg.delay_spread_mixture_ns, log_uniform=True
+            )
+        else:
+            # Log-uniform delay spread sampling
+            log_ds_low = math.log(cfg.delay_spread_ns_range[0])
+            log_ds_high = math.log(cfg.delay_spread_ns_range[1])
+            delay_spread_ns = float(math.exp(self.rng.uniform(log_ds_low, log_ds_high)))
 
-        if cfg.doppler_strata_hz is not None:
+        if cfg.doppler_mixture_hz is not None:
+            doppler_hz = _sample_mixture(
+                self.rng, cfg.doppler_mixture_hz, log_uniform=False
+            )
+        elif cfg.doppler_strata_hz is not None:
             stratum_idx = int(self.rng.integers(0, len(cfg.doppler_strata_hz)))
             d_low, d_high = cfg.doppler_strata_hz[stratum_idx]
             doppler_hz = float(self.rng.uniform(d_low, d_high))
@@ -419,10 +601,29 @@ class SionnaSSBChannelGenerator:
             rx_gain_db = float(
                 self.rng.uniform(cfg.rx_gain_db_range[0], cfg.rx_gain_db_range[1])
             )
+            sto_samples = 0.0
         else:
             sto_ns = 0.0
-            cfo_hz = 0.0
             rx_gain_db = 0.0
+            cfo_hz = (
+                float(
+                    self.rng.uniform(
+                        cfg.residual_cfo_hz_range[0], cfg.residual_cfo_hz_range[1]
+                    )
+                )
+                if cfg.residual_cfo_hz_range is not None
+                else 0.0
+            )
+            sto_samples = (
+                float(
+                    self.rng.uniform(
+                        cfg.residual_sto_samples_range[0],
+                        cfg.residual_sto_samples_range[1],
+                    )
+                )
+                if cfg.residual_sto_samples_range is not None
+                else 0.0
+            )
 
         return RealizationParams(
             realization_id=int(realization_id),
@@ -436,6 +637,7 @@ class SionnaSSBChannelGenerator:
             sto_ns=sto_ns,
             cfo_hz=cfo_hz,
             rx_gain_db=rx_gain_db,
+            sto_samples=sto_samples,
         )
 
     def _build_sionna_channel(self, params: RealizationParams):
@@ -666,11 +868,7 @@ class SionnaSSBChannelGenerator:
         unique_dopplers = {round(float(p.doppler_hz), 6) for p in params_list}
         single_fixed_doppler = len(unique_dopplers) == 1
 
-        if doppler_bin_hz is not None:
-            eff_bin_hz = float(doppler_bin_hz)
-        else:
-            max_doppler = max(float(p.doppler_hz) for p in params_list)
-            eff_bin_hz = 10.0 if max_doppler > 150.0 else 5.0
+        eff_bin_hz = float(doppler_bin_hz) if doppler_bin_hz is not None else None
 
         # Group indices by (channel_model, doppler_bin)
         groups: Dict[Tuple[str, float], List[int]] = {}
@@ -679,8 +877,10 @@ class SionnaSSBChannelGenerator:
                 d_bin = 0.0
             elif single_fixed_doppler:
                 d_bin = float(p.doppler_hz)
-            else:
+            elif eff_bin_hz is not None:
                 d_bin = float(round(p.doppler_hz / eff_bin_hz) * eff_bin_hz)
+            else:
+                d_bin = quantize_doppler_adaptive(p.doppler_hz)
             key = (p.channel_model, d_bin)
             groups.setdefault(key, []).append(idx)
 
@@ -747,6 +947,7 @@ class SionnaSSBChannelGenerator:
         start_id: int = 0,
         tx_grid_fn: Optional[Callable[[RealizationParams], np.ndarray]] = None,
         batch_size: int = 256,
+        stratified_models: bool = False,
     ) -> List[RealizationSample]:
         """Generate a list of ``num_realizations`` independent channel realizations."""
         if num_realizations < 0:
@@ -757,10 +958,28 @@ class SionnaSSBChannelGenerator:
             return []
 
         cfg = self.config
-        params_list = [
-            self.sample_params(realization_id=start_id + offset)
-            for offset in range(num_realizations)
-        ]
+        if stratified_models:
+            n_models = len(cfg.models)
+            if num_realizations % n_models != 0:
+                raise ValueError(
+                    f"stratified_models=True requires num_realizations ({num_realizations}) "
+                    f"to be divisible by len(cfg.models) ({n_models})."
+                )
+            per_model = num_realizations // n_models
+            model_schedule = [m for m in cfg.models for _ in range(per_model)]
+            self.rng.shuffle(model_schedule)
+            params_list = [
+                self.sample_params(
+                    realization_id=start_id + offset,
+                    channel_model_override=model_schedule[offset],
+                )
+                for offset in range(num_realizations)
+            ]
+        else:
+            params_list = [
+                self.sample_params(realization_id=start_id + offset)
+                for offset in range(num_realizations)
+            ]
         h_clean_all = self._generate_channels_batched(
             params_list=params_list,
             batch_size=batch_size,
@@ -839,4 +1058,5 @@ __all__ = [
     "SionnaSSBChannelGenerator",
     "doppler_hz_to_speed_mps",
     "generate_default_tx_grid",
+    "quantize_doppler_adaptive",
 ]

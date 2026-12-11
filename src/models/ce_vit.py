@@ -61,6 +61,7 @@ Adaptation for 5G NR SSB Grid `[B, in_channels, 240, 4]` & Early Fusion:
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -84,7 +85,9 @@ class MultiHeadSelfAttention(nn.Module):
         self.qkv = nn.Linear(d_model, 3 * d_model)
         self.proj = nn.Linear(d_model, d_model)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, x: torch.Tensor, return_attn: bool = False
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         bsz, seq_len, dim = x.shape
         qkv = self.qkv(x).reshape(bsz, seq_len, 3, self.num_heads, self.head_dim)
         qkv = qkv.permute(2, 0, 3, 1, 4)  # [3, B, H, N, d_k]
@@ -94,7 +97,10 @@ class MultiHeadSelfAttention(nn.Module):
         attn = torch.softmax(attn, dim=-1)
         out = torch.matmul(attn, v)  # [B, H, N, d_k]
         out = out.transpose(1, 2).reshape(bsz, seq_len, dim)
-        return self.proj(out)
+        proj_out = self.proj(out)
+        if return_attn:
+            return proj_out, attn
+        return proj_out
 
 
 class TransformerEncoderBlock(nn.Module):
@@ -121,7 +127,14 @@ class TransformerEncoderBlock(nn.Module):
             nn.Linear(hidden_dim, d_model),
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, x: torch.Tensor, return_attn: bool = False
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+        if return_attn:
+            attn_out, attn = self.attn(self.norm1(x), return_attn=True)
+            x = x + attn_out
+            x = x + self.ffn(self.norm2(x))
+            return x, attn
         x = x + self.attn(self.norm1(x))
         x = x + self.ffn(self.norm2(x))
         return x
@@ -143,6 +156,15 @@ class CEViT(nn.Module):
         mlp_ratio: FFN hidden expansion ratio (paper default: 2.0 -> 256).
         use_channel_tokens: If True, enables the 3-FC Token Module for
             [SNR, Doppler, DelaySpread] conditioning (Section III-A-3).
+        output_mode: ``"full"`` (predict all 960 REs) or ``"pbch_dmrs_576"``
+            (mask output to the 576 3GPP TS 38.211 PBCH+DM-RS REs; when
+            ``patch_size[1] == 4``, ``output_proj`` predicts only symbols 1..3).
+        use_cls_token: If True, prepend a learnable ``[CLS]`` token without
+            spatial positional embedding (Darcet et al., ICLR 2024 Sec. 2.2).
+        num_registers: Number of learnable register tokens appended after
+            patch tokens without spatial positional embedding.
+        cls_aux_dim: If > 0 (requires ``use_cls_token=True``), adds an
+            auxiliary linear head on the Layer-1 ``[CLS]`` representation.
     """
 
     def __init__(
@@ -156,6 +178,10 @@ class CEViT(nn.Module):
         num_layers: int = 1,
         mlp_ratio: float = 2.0,
         use_channel_tokens: bool = False,
+        output_mode: str = "full",
+        use_cls_token: bool = False,
+        num_registers: int = 0,
+        cls_aux_dim: int = 0,
     ) -> None:
         super().__init__()
         if in_channels <= 0:
@@ -167,6 +193,21 @@ class CEViT(nn.Module):
             )
         if num_layers <= 0:
             raise ValueError(f"num_layers must be positive, got {num_layers}")
+        if output_mode not in ("full", "pbch_dmrs_576"):
+            raise ValueError(
+                f"output_mode must be 'full' or 'pbch_dmrs_576', got {output_mode!r}"
+            )
+        if output_mode == "pbch_dmrs_576" and (grid_freq != 240 or grid_time != 4):
+            raise ValueError(
+                "output_mode='pbch_dmrs_576' requires grid (240, 4), "
+                f"got ({grid_freq}, {grid_time})"
+            )
+        if num_registers < 0:
+            raise ValueError(f"num_registers must be >= 0, got {num_registers}")
+        if cls_aux_dim < 0:
+            raise ValueError(f"cls_aux_dim must be >= 0, got {cls_aux_dim}")
+        if cls_aux_dim > 0 and not use_cls_token:
+            raise ValueError("cls_aux_dim > 0 requires use_cls_token=True")
 
         self.in_channels = in_channels
         self.grid_freq = grid_freq
@@ -181,9 +222,16 @@ class CEViT(nn.Module):
         self.num_layers = num_layers
         self.mlp_ratio = mlp_ratio
         self.use_channel_tokens = use_channel_tokens
+        self.output_mode = output_mode
+        self.use_cls_token = use_cls_token
+        self.num_registers = num_registers
+        self.cls_aux_dim = cls_aux_dim
 
         patch_in_dim = in_channels * patch_f * patch_t
-        patch_out_dim = 2 * patch_f * patch_t
+        if output_mode == "pbch_dmrs_576" and patch_t == 4:
+            patch_out_dim = 2 * patch_f * 3
+        else:
+            patch_out_dim = 2 * patch_f * patch_t
 
         # Optional Token Module (Section III-A-3: 3 FCs mapping scalar -> 2 * num_patches)
         token_dim = 0
@@ -202,6 +250,20 @@ class CEViT(nn.Module):
         )
         nn.init.trunc_normal_(self.pos_embed, std=0.02)
 
+        # Optional [CLS] token and Layer-1 auxiliary head
+        if use_cls_token:
+            self.cls_token = nn.Parameter(torch.zeros(1, 1, d_model))
+            nn.init.trunc_normal_(self.cls_token, std=0.02)
+            if cls_aux_dim > 0:
+                self.cls_aux_head = nn.Linear(d_model, cls_aux_dim)
+
+        # Optional Register tokens (Darcet et al., ICLR 2024)
+        if num_registers > 0:
+            self.register_tokens = nn.Parameter(
+                torch.zeros(1, num_registers, d_model)
+            )
+            nn.init.trunc_normal_(self.register_tokens, std=0.02)
+
         # Transformer Encoder stack
         self.encoder = nn.ModuleList(
             [
@@ -215,6 +277,17 @@ class CEViT(nn.Module):
         # Output FC projection back to patch space (Section III-A-4)
         self.output_proj = nn.Linear(d_model, patch_out_dim)
 
+        # Exact 3GPP TS 38.211 PBCH+DM-RS mask (576 active REs out of 960)
+        if output_mode == "pbch_dmrs_576":
+            pbch_mask = torch.zeros(1, 1, 240, 4, dtype=torch.float32)
+            pbch_mask[:, :, :, 1] = 1.0
+            pbch_mask[:, :, :, 3] = 1.0
+            pbch_mask[:, :, :48, 2] = 1.0
+            pbch_mask[:, :, 192:, 2] = 1.0
+            if int(pbch_mask.sum().item()) != 576:
+                raise RuntimeError("PBCH+DM-RS mask must contain exactly 576 active REs")
+            self.register_buffer("pbch_dmrs_mask", pbch_mask)
+
     def _patchify(self, x: torch.Tensor) -> torch.Tensor:
         """Partition [B, C, F, T] -> [B, N_patches, C * patch_f * patch_t]."""
         bsz, ch, _, _ = x.shape
@@ -226,14 +299,114 @@ class CEViT(nn.Module):
         return x.reshape(bsz, self.num_patches, ch * self.patch_f * self.patch_t)
 
     def _unpatchify(self, tokens: torch.Tensor) -> torch.Tensor:
-        """Inverse patch embedding: [B, N_patches, 2*p_f*p_t] -> [B, 2, F, T]."""
+        """Inverse patch embedding: [B, N_patches, out_dim] -> [B, 2, F, T]."""
         bsz = tokens.shape[0]
+        if self.output_mode == "pbch_dmrs_576" and self.patch_t == 4:
+            x = tokens.reshape(
+                bsz, self.num_patches_f, self.num_patches_t, 2, self.patch_f, 3
+            )
+            x = x.permute(0, 3, 1, 4, 2, 5).contiguous()
+            h_123 = x.reshape(bsz, 2, self.grid_freq, 3)
+            zeros_sym0 = torch.zeros(
+                bsz, 2, self.grid_freq, 1, dtype=h_123.dtype, device=h_123.device
+            )
+            return torch.cat([zeros_sym0, h_123], dim=-1)
+
         x = tokens.reshape(
             bsz, self.num_patches_f, self.num_patches_t, 2, self.patch_f, self.patch_t
         )
         # [B, 2, N_f_p, p_f, N_t_p, p_t]
         x = x.permute(0, 3, 1, 4, 2, 5).contiguous()
         return x.reshape(bsz, 2, self.grid_freq, self.grid_time)
+
+    def _forward_impl(
+        self,
+        x: torch.Tensor,
+        channel_params: torch.Tensor | None = None,
+        collect_diagnostics: bool = False,
+        compute_aux: bool = False,
+    ) -> tuple[
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor | None,
+        list[torch.Tensor],
+        list[torch.Tensor],
+        dict[str, tuple[int, int] | None],
+    ]:
+        if (
+            x.ndim != 4
+            or x.shape[1] != self.in_channels
+            or x.shape[2] != self.grid_freq
+            or x.shape[3] != self.grid_time
+        ):
+            raise ValueError(
+                f"Expected [B, {self.in_channels}, {self.grid_freq}, {self.grid_time}], "
+                f"got {tuple(x.shape)}"
+            )
+
+        bsz = x.shape[0]
+        patches = self._patchify(x)  # [B, N_patches, C * p_f * p_t]
+
+        if self.use_channel_tokens:
+            if channel_params is None:
+                channel_params = torch.zeros(
+                    bsz, 3, dtype=x.dtype, device=x.device
+                )
+            elif channel_params.ndim != 2 or channel_params.shape != (bsz, 3):
+                raise ValueError(
+                    f"channel_params must have shape [B, 3], got {tuple(channel_params.shape)}"
+                )
+            t_snr = self.snr_fc(channel_params[:, 0:1]).reshape(bsz, self.num_patches, 2)
+            t_dop = self.doppler_fc(channel_params[:, 1:2]).reshape(bsz, self.num_patches, 2)
+            t_del = self.delay_fc(channel_params[:, 2:3]).reshape(bsz, self.num_patches, 2)
+            patches = torch.cat([patches, t_snr, t_dop, t_del], dim=-1)
+
+        tokens = self.input_proj(patches) + self.pos_embed
+
+        # Sequence order: [CLS (optional), patch_tokens + pos_embed, register_tokens (optional)]
+        seq_parts = []
+        if self.use_cls_token:
+            seq_parts.append(self.cls_token.expand(bsz, -1, -1))
+        seq_parts.append(tokens)
+        if self.num_registers > 0:
+            seq_parts.append(self.register_tokens.expand(bsz, -1, -1))
+        if len(seq_parts) > 1:
+            tokens = torch.cat(seq_parts, dim=1)
+
+        cls_aux_pred: torch.Tensor | None = None
+        attn_maps: list[torch.Tensor] = []
+        layer_token_norms: list[torch.Tensor] = []
+
+        for layer_idx, block in enumerate(self.encoder):
+            if collect_diagnostics:
+                tokens, attn = block(tokens, return_attn=True)
+                attn_maps.append(attn)
+                layer_token_norms.append(torch.linalg.vector_norm(tokens, ord=2, dim=-1))
+            else:
+                tokens = block(tokens)
+
+            if compute_aux and layer_idx == 0 and self.use_cls_token and self.cls_aux_dim > 0:
+                cls_aux_pred = self.cls_aux_head(tokens[:, 0, :])
+
+        offset = 1 if self.use_cls_token else 0
+        patch_tokens = tokens[:, offset : offset + self.num_patches, :]
+
+        out_patches = self.output_proj(patch_tokens)
+        h_est = self._unpatchify(out_patches)
+        if self.output_mode == "pbch_dmrs_576":
+            h_est = h_est * self.pbch_dmrs_mask.to(dtype=h_est.dtype)
+
+        seq_len = tokens.shape[1]
+        token_slices: dict[str, tuple[int, int] | None] = {
+            "cls": (0, 1) if self.use_cls_token else None,
+            "patches": (offset, offset + self.num_patches),
+            "registers": (
+                (offset + self.num_patches, seq_len)
+                if self.num_registers > 0
+                else None
+            ),
+        }
+        return h_est, patch_tokens, cls_aux_pred, attn_maps, layer_token_norms, token_slices
 
     def forward_with_features(
         self,
@@ -246,51 +419,57 @@ class CEViT(nn.Module):
         (FitNets, Romero et al. 2015; Gou et al., IJCV 2021 Sec. 2.2 Eq. 4).
 
         Returns:
-            Tuple ``(h_est, tokens)`` where ``h_est`` has shape
-            ``[B, 2, grid_freq, grid_time]`` and ``tokens`` is the final
-            Transformer encoder output of shape ``[B, num_patches, d_model]``
-            (``[B, 48, 128]`` for default SSB configuration).
+            Tuple ``(h_est, patch_tokens)`` where ``h_est`` has shape
+            ``[B, 2, grid_freq, grid_time]`` and ``patch_tokens`` is the final
+            Transformer encoder patch output of shape ``[B, num_patches, d_model]``.
         """
-        if (
-            x.ndim != 4
-            or x.shape[1] != self.in_channels
-            or x.shape[2] != self.grid_freq
-            or x.shape[3] != self.grid_time
-        ):
-            raise ValueError(
-                f"Expected [B, {self.in_channels}, {self.grid_freq}, {self.grid_time}], "
-                f"got {tuple(x.shape)}"
-            )
+        h_est, patch_tokens, _, _, _, _ = self._forward_impl(
+            x, channel_params=channel_params, collect_diagnostics=False
+        )
+        return h_est, patch_tokens
 
-        patches = self._patchify(x)  # [B, N_patches, C * p_f * p_t]
+    def forward_with_aux(
+        self,
+        x: torch.Tensor,
+        channel_params: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Run CE-ViT forward pass and return ``(h_est, cls_aux_pred)``."""
+        h_est, _, cls_aux_pred, _, _, _ = self._forward_impl(
+            x, channel_params=channel_params, collect_diagnostics=False, compute_aux=True
+        )
+        return h_est, cls_aux_pred
 
-        if self.use_channel_tokens:
-            if channel_params is None:
-                channel_params = torch.zeros(
-                    x.shape[0], 3, dtype=x.dtype, device=x.device
-                )
-            elif channel_params.ndim != 2 or channel_params.shape != (x.shape[0], 3):
-                raise ValueError(
-                    f"channel_params must have shape [B, 3], got {tuple(channel_params.shape)}"
-                )
-            bsz = x.shape[0]
-            t_snr = self.snr_fc(channel_params[:, 0:1]).reshape(bsz, self.num_patches, 2)
-            t_dop = self.doppler_fc(channel_params[:, 1:2]).reshape(bsz, self.num_patches, 2)
-            t_del = self.delay_fc(channel_params[:, 2:3]).reshape(bsz, self.num_patches, 2)
-            patches = torch.cat([patches, t_snr, t_dop, t_del], dim=-1)
-
-        tokens = self.input_proj(patches) + self.pos_embed
-        for block in self.encoder:
-            tokens = block(tokens)
-
-        out_patches = self.output_proj(tokens)
-        h_est = self._unpatchify(out_patches)
-        return h_est, tokens
+    def forward_with_diagnostics(
+        self,
+        x: torch.Tensor,
+        channel_params: torch.Tensor | None = None,
+    ) -> dict[str, Any]:
+        """Run CE-ViT forward pass and return channel estimate plus attention/norm diagnostics."""
+        (
+            h_est,
+            _,
+            cls_aux_pred,
+            attn_maps,
+            layer_token_norms,
+            token_slices,
+        ) = self._forward_impl(
+            x, channel_params=channel_params, collect_diagnostics=True, compute_aux=True
+        )
+        return {
+            "h_est": h_est,
+            "cls_aux_pred": cls_aux_pred,
+            "attn_maps": attn_maps,
+            "layer_token_norms": layer_token_norms,
+            "final_token_norms": layer_token_norms[-1],
+            "token_slices": token_slices,
+        }
 
     def forward(
         self,
         x: torch.Tensor,
         channel_params: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        h_est, _ = self.forward_with_features(x, channel_params=channel_params)
+        h_est, _, _, _, _, _ = self._forward_impl(
+            x, channel_params=channel_params, collect_diagnostics=False
+        )
         return h_est

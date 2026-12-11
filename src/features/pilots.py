@@ -30,10 +30,13 @@ from src.standard.sequences import (
     sss_sequence,
 )
 
-VALID_PILOT_MODES: Tuple[str, ...] = ("dmrs_only", "dmrs_pss_sss")
+VALID_PILOT_MODES: Tuple[str, ...] = ("dmrs_only", "dmrs_sss", "dmrs_pss_sss")
 VALID_INPUT_REPRS: Tuple[str, ...] = ("zero_filled", "interp_2ch", "interp_mask_3ch")
 DMRS_ONLY_NUM_PILOTS: int = PBCH_DMRS_LENGTH  # 144
+DMRS_SSS_NUM_PILOTS: int = PBCH_DMRS_LENGTH + SSS_LENGTH  # 271
 DMRS_PSS_SSS_NUM_PILOTS: int = PBCH_DMRS_LENGTH + PSS_LENGTH + SSS_LENGTH  # 398
+PBCH_DMRS_NUM_RE: int = 576
+PBCH_DMRS_NUM_RBS: int = 48
 
 ArrayLike = Union[np.ndarray, torch.Tensor]
 
@@ -70,9 +73,13 @@ def channels_per_burst_for_input_repr(input_repr: str = "zero_filled") -> int:
 
 
 def num_pilots_for_mode(pilot_mode: str = "dmrs_only") -> int:
-    """Return the exact number of pilot REs for ``pilot_mode`` (144 or 398)."""
+    """Return the exact number of pilot REs for ``pilot_mode`` (144, 271, or 398)."""
     mode = validate_pilot_mode(pilot_mode)
-    return DMRS_ONLY_NUM_PILOTS if mode == "dmrs_only" else DMRS_PSS_SSS_NUM_PILOTS
+    if mode == "dmrs_only":
+        return DMRS_ONLY_NUM_PILOTS
+    if mode == "dmrs_sss":
+        return DMRS_SSS_NUM_PILOTS
+    return DMRS_PSS_SSS_NUM_PILOTS
 
 
 def get_pilot_indices(
@@ -86,20 +93,25 @@ def get_pilot_indices(
     pci : int
         Physical-layer cell identity in ``[0, 1007]``.
     pilot_mode : str, default ``"dmrs_only"``
-        ``"dmrs_only"`` (144 REs) or ``"dmrs_pss_sss"`` (398 REs).
+        ``"dmrs_only"`` (144 REs), ``"dmrs_sss"`` (271 REs), or ``"dmrs_pss_sss"`` (398 REs).
 
     Returns
     -------
     tuple[np.ndarray, np.ndarray]
-        ``(k, l)`` int64 arrays of length 144 or 398.
+        ``(k, l)`` int64 arrays of length 144, 271, or 398.
     """
     mode = validate_pilot_mode(pilot_mode)
     k_dmrs, l_dmrs = pbch_dmrs_indices(pci)
     if mode == "dmrs_only":
         return k_dmrs, l_dmrs
 
-    k_pss, l_pss = pss_indices()
     k_sss, l_sss = sss_indices()
+    if mode == "dmrs_sss":
+        k = np.concatenate([k_dmrs, k_sss])
+        l = np.concatenate([l_dmrs, l_sss])
+        return k, l
+
+    k_pss, l_pss = pss_indices()
     k = np.concatenate([k_dmrs, k_pss, k_sss])
     l = np.concatenate([l_dmrs, l_pss, l_sss])
     return k, l
@@ -119,7 +131,7 @@ def get_pilot_indices_and_symbols(
     ssb_index : int
         PBCH DM-RS time index ``i_bar_SSB`` in ``[0, 7]``.
     pilot_mode : str, default ``"dmrs_only"``
-        ``"dmrs_only"`` (144 REs) or ``"dmrs_pss_sss"`` (398 REs).
+        ``"dmrs_only"`` (144 REs), ``"dmrs_sss"`` (271 REs), or ``"dmrs_pss_sss"`` (398 REs).
 
     Returns
     -------
@@ -132,11 +144,16 @@ def get_pilot_indices_and_symbols(
     if mode == "dmrs_only":
         return k_dmrs, l_dmrs, x_dmrs
 
-    k_pss, l_pss = pss_indices()
-    x_pss = pss_sequence(int(pci) % 3).astype(np.complex128)
-
     k_sss, l_sss = sss_indices()
     x_sss = sss_sequence(pci).astype(np.complex128)
+    if mode == "dmrs_sss":
+        k = np.concatenate([k_dmrs, k_sss])
+        l = np.concatenate([l_dmrs, l_sss])
+        x = np.concatenate([x_dmrs, x_sss])
+        return k, l, x
+
+    k_pss, l_pss = pss_indices()
+    x_pss = pss_sequence(int(pci) % 3).astype(np.complex128)
 
     k = np.concatenate([k_dmrs, k_pss, k_sss])
     l = np.concatenate([l_dmrs, l_pss, l_sss])
@@ -272,7 +289,12 @@ def interpolate_ls_grid(
                 f"mask must have shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), got {m_np.shape}"
             )
         k_p, l_p = np.nonzero(m_np > 0.5)
-        mode = "dmrs_pss_sss" if np.any(l_p == 0) else "dmrs_only"
+        if np.any(l_p == 0):
+            mode = "dmrs_pss_sss"
+        elif int(np.sum(l_p == 2)) > 24:
+            mode = "dmrs_sss"
+        else:
+            mode = "dmrs_only"
     else:
         raise ValueError("Either pci or mask must be provided to interpolate_ls_grid.")
 
@@ -324,8 +346,8 @@ def interpolate_ls_grid(
     else:
         h_hat[:, 2] = _interp_1d_complex_with_edge_extrap(k_all, k_l2, h_l2)
 
-    # 3. Symbol 0: time-axis extrapolation (dmrs_only) or PSS + time-axis edges.
-    if mode == "dmrs_only":
+    # 3. Symbol 0: time-axis extrapolation (dmrs_only / dmrs_sss) or PSS + time-axis edges.
+    if mode in ("dmrs_only", "dmrs_sss"):
         h_hat[:, 0] = h_hat[:, 1]
     else:
         mask_l0 = l_p == 0
@@ -488,21 +510,160 @@ def to_dmrs_compact_grid(
     return compact
 
 
+def extract_pbch_576_from_grid(grid: ArrayLike) -> np.ndarray:
+    """Extract the 576 PBCH+DM-RS REs in canonical 48-RB order from ``(..., 240, 4)``.
+
+    Canonical 48-RB ordering (3GPP TS 38.211 Table 7.4.3.1-1, 12 REs per RB):
+    - Indices ``0..239``   (20 RBs, tokens  0..19): symbol ``l = 1``, ``k = 0..239``
+    - Indices ``240..287`` ( 4 RBs, tokens 20..23): symbol ``l = 2``, ``k = 0..47``
+    - Indices ``288..335`` ( 4 RBs, tokens 24..27): symbol ``l = 2``, ``k = 192..239``
+    - Indices ``336..575`` (20 RBs, tokens 28..47): symbol ``l = 3``, ``k = 0..239``
+
+    Excludes the 32 non-PBCH RBs (``l = 0`` PSS/guard and ``l = 2, k = 48..191`` SSS/guard).
+    """
+    arr = _to_numpy(grid)
+    if arr.ndim < 2 or arr.shape[-2:] != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
+        raise ValueError(
+            f"grid must have trailing shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), "
+            f"got {arr.shape}"
+        )
+    parts = (
+        arr[..., :, 1],
+        arr[..., :48, 2],
+        arr[..., 192:, 2],
+        arr[..., :, 3],
+    )
+    return np.concatenate(parts, axis=-1)
+
+
+def scatter_pbch_576_to_grid(pbch_576: ArrayLike) -> np.ndarray:
+    """Scatter canonical 48-RB (576-RE) PBCH+DM-RS values back onto ``(..., 240, 4)``.
+
+    Accepts trailing shape ``(576,)`` or ``(576, 1)``. Non-PBCH REs (``l = 0`` and
+    ``l = 2, k = 48..191``) are strictly zero-filled.
+    """
+    arr = _to_numpy(pbch_576)
+    if arr.ndim >= 2 and arr.shape[-2:] == (PBCH_DMRS_NUM_RE, 1):
+        arr = arr[..., 0]
+    if arr.ndim < 1 or arr.shape[-1] != PBCH_DMRS_NUM_RE:
+        raise ValueError(
+            f"pbch_576 must have trailing shape ({PBCH_DMRS_NUM_RE},) or "
+            f"({PBCH_DMRS_NUM_RE}, 1), got {arr.shape}"
+        )
+    out = np.zeros((*arr.shape[:-1], SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=arr.dtype)
+    out[..., :, 1] = arr[..., 0:240]
+    out[..., :48, 2] = arr[..., 240:288]
+    out[..., 192:, 2] = arr[..., 288:336]
+    out[..., :, 3] = arr[..., 336:576]
+    return out
+
+
+def build_pbch_576_ls_1d_interp_features(
+    rx_grid: ArrayLike,
+    pci: int,
+    ssb_index: int,
+    h_true: Optional[ArrayLike] = None,
+    norm_mode: str = "rms_only",
+    eps: float = 1e-8,
+) -> dict[str, object]:
+    """Build pure 576-RE PBCH+DM-RS ``LS + 1D Freq Linear Interp`` I/Q features.
+
+    Uses ``dmrs_only`` (144 PBCH DM-RS REs) strictly on symbols ``l in {1, 2, 3}``
+    with pure 1D frequency linear interpolation + nearest-pilot edge extrapolation
+    on the 48 PBCH RBs only (zero interpolation/compute on the 32 non-PBCH RBs,
+    exact 3,456 real FLOPs). Normalizes via ``rms_only`` over the 144 DM-RS pilots.
+
+    Returns
+    -------
+    dict[str, object]
+        - ``"x"``: float32 array of shape ``(2, 576, 1)`` (``[Re, Im]`` normalized).
+        - ``"y"``: float32 array of shape ``(2, 576, 1)`` (normalized ``h_true``) or ``None``.
+        - ``"scale"``: float ``rms_only`` pilot RMS amplitude scale.
+        - ``"norm_state"``: :class:`src.features.preprocessing.NormState`.
+        - ``"h_interp_576"``: complex128 array of shape ``(576,)`` unnormalized LS+1D interp.
+    """
+    if norm_mode != "rms_only":
+        raise ValueError(
+            f"build_pbch_576_ls_1d_interp_features supports norm_mode='rms_only', got {norm_mode!r}"
+        )
+    if not np.isfinite(eps) or eps <= 0.0:
+        raise ValueError(f"eps must be positive and finite, got {eps}")
+
+    from src.features.preprocessing import NormState
+
+    h_ls_p, k_p, l_p = compute_ls_pilots(
+        rx_grid, pci=pci, ssb_index=ssb_index, pilot_mode="dmrs_only"
+    )
+    rms = float(np.sqrt(np.mean(np.abs(h_ls_p) ** 2)))
+    scale = max(rms, float(eps))
+    norm_state = NormState(
+        norm_mode="rms_only",
+        scale=scale,
+        omega_f=0.0,
+        dphi_t=0.0,
+        target_burst_idx=0,
+        eps=float(eps),
+    )
+
+    k_full = np.arange(SSB_NUM_SUBCARRIERS, dtype=np.int64)
+    k_l2_lo_target = np.arange(0, 48, dtype=np.int64)
+    k_l2_hi_target = np.arange(192, SSB_NUM_SUBCARRIERS, dtype=np.int64)
+
+    m_l1 = l_p == 1
+    m_l2_lo = (l_p == 2) & (k_p < 48)
+    m_l2_hi = (l_p == 2) & (k_p >= 192)
+    m_l3 = l_p == 3
+
+    h_l1 = _interp_1d_complex_with_edge_extrap(k_full, k_p[m_l1], h_ls_p[m_l1])
+    h_l2_lo = _interp_1d_complex_with_edge_extrap(k_l2_lo_target, k_p[m_l2_lo], h_ls_p[m_l2_lo])
+    h_l2_hi = _interp_1d_complex_with_edge_extrap(k_l2_hi_target, k_p[m_l2_hi], h_ls_p[m_l2_hi])
+    h_l3 = _interp_1d_complex_with_edge_extrap(k_full, k_p[m_l3], h_ls_p[m_l3])
+
+    h_interp_576 = np.concatenate([h_l1, h_l2_lo, h_l2_hi, h_l3], axis=0)
+    h_interp_norm = h_interp_576 / scale
+
+    x = np.empty((2, PBCH_DMRS_NUM_RE, 1), dtype=np.float32)
+    x[0, :, 0] = h_interp_norm.real.astype(np.float32)
+    x[1, :, 0] = h_interp_norm.imag.astype(np.float32)
+
+    y: Optional[np.ndarray] = None
+    if h_true is not None:
+        h_true_576 = extract_pbch_576_from_grid(h_true).astype(np.complex128, copy=False)
+        h_true_norm = h_true_576 / scale
+        y = np.empty((2, PBCH_DMRS_NUM_RE, 1), dtype=np.float32)
+        y[0, :, 0] = h_true_norm.real.astype(np.float32)
+        y[1, :, 0] = h_true_norm.imag.astype(np.float32)
+
+    return {
+        "x": x,
+        "y": y,
+        "scale": scale,
+        "norm_state": norm_state,
+        "h_interp_576": h_interp_576,
+    }
+
+
 __all__ = [
     "DMRS_ONLY_NUM_PILOTS",
+    "DMRS_SSS_NUM_PILOTS",
     "DMRS_PSS_SSS_NUM_PILOTS",
+    "PBCH_DMRS_NUM_RBS",
+    "PBCH_DMRS_NUM_RE",
     "VALID_INPUT_REPRS",
     "VALID_PILOT_MODES",
+    "build_pbch_576_ls_1d_interp_features",
     "build_pilot_grid_tensor",
     "build_pilot_mask",
     "channels_per_burst_for_input_repr",
     "compute_ls_grid",
     "compute_ls_pilots",
+    "extract_pbch_576_from_grid",
     "get_pilot_indices",
     "get_pilot_indices_and_symbols",
     "interpolate_ls_grid",
     "ls_grid_to_tensor",
     "num_pilots_for_mode",
+    "scatter_pbch_576_to_grid",
     "to_dmrs_compact_grid",
     "to_flat_vector",
     "validate_input_repr",

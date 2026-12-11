@@ -26,8 +26,8 @@ from src.standard.sequences import (
     sss_sequence,
 )
 
-PilotMode = Literal["dmrs_only", "dmrs_pss_sss"]
-VALID_PILOT_MODES: tuple[str, ...] = ("dmrs_only", "dmrs_pss_sss")
+PilotMode = Literal["dmrs_only", "dmrs_sss", "dmrs_pss_sss"]
+VALID_PILOT_MODES: tuple[str, ...] = ("dmrs_only", "dmrs_sss", "dmrs_pss_sss")
 
 
 def _validate_rx_grid(rx_grid: np.ndarray) -> np.ndarray:
@@ -87,6 +87,13 @@ def extract_pilot_ls(
         k_p = k_dmrs
         l_p = l_dmrs
         x_p = x_dmrs
+    elif mode == "dmrs_sss":
+        k_sss, l_sss = sss_indices()
+        x_sss = sss_sequence(pci).astype(np.complex128)
+
+        k_p = np.concatenate([k_dmrs, k_sss])
+        l_p = np.concatenate([l_dmrs, l_sss])
+        x_p = np.concatenate([x_dmrs, x_sss])
     else:
         k_pss, l_pss = pss_indices()
         x_pss = pss_sequence(int(pci) % 3).astype(np.complex128)
@@ -221,8 +228,8 @@ def estimate_ls_interp(
     else:
         h_hat[:, 2] = _interp_1d_complex_with_edge_extrap(k_all, k_l2, h_l2)
 
-    # 3. Symbol 0: time-axis extrapolation (dmrs_only) or PSS + time-axis edges.
-    if pilot_mode == "dmrs_only":
+    # 3. Symbol 0: time-axis extrapolation (dmrs_only / dmrs_sss) or PSS + time-axis edges.
+    if pilot_mode in ("dmrs_only", "dmrs_sss"):
         h_hat[:, 0] = h_hat[:, 1]
     else:
         mask_l0 = l_p == 0

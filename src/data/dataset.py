@@ -158,6 +158,55 @@ def assign_splits(
     return splits
 
 
+def assign_stratified_splits(
+    realization_ids: Sequence[int] | np.ndarray,
+    strata_labels: Sequence[str] | np.ndarray,
+    train_ratio: float = 0.8,
+    val_ratio: float = 0.1,
+    test_ratio: float = 0.1,
+    seed: int = 42,
+) -> np.ndarray:
+    """Assign stratified ``'train'``/``'val'``/``'test'`` labels grouped by ``realization_id``."""
+    ids_arr = np.asarray(realization_ids, dtype=np.int64)
+    labels_arr = np.asarray([_decode_str(s) for s in strata_labels], dtype=object)
+    if ids_arr.shape[0] != labels_arr.shape[0]:
+        raise ValueError(
+            f"Length mismatch: realization_ids ({ids_arr.shape[0]}) != strata_labels ({labels_arr.shape[0]})"
+        )
+
+    id_to_label: Dict[int, str] = {}
+    label_to_ids: Dict[str, List[int]] = {}
+    for rid_raw, label_raw in zip(ids_arr.tolist(), labels_arr.tolist()):
+        rid = int(rid_raw)
+        label = str(label_raw)
+        prev = id_to_label.get(rid)
+        if prev is not None and prev != label:
+            raise ValueError(
+                f"realization_id {rid} has conflicting strata labels: {prev!r} vs {label!r}"
+            )
+        if prev is None:
+            id_to_label[rid] = label
+            label_to_ids.setdefault(label, []).append(rid)
+
+    id_to_split: Dict[int, str] = {}
+    for stratum_idx, label in enumerate(sorted(label_to_ids.keys())):
+        stratum_ids = np.asarray(label_to_ids[label], dtype=np.int64)
+        groups = split_realization_ids(
+            stratum_ids,
+            train_ratio=train_ratio,
+            val_ratio=val_ratio,
+            test_ratio=test_ratio,
+            seed=int(seed) + stratum_idx * 1009,
+        )
+        for split_name, split_ids in groups.items():
+            for rid in split_ids.tolist():
+                id_to_split[int(rid)] = split_name
+
+    splits = np.asarray([id_to_split[int(rid)] for rid in ids_arr], dtype=object)
+    verify_no_data_leakage(ids_arr, splits)
+    return splits
+
+
 def write_dataset_hdf5(
     output_path: Union[str, Path],
     samples: Sequence[RealizationSample],
@@ -166,6 +215,9 @@ def write_dataset_hdf5(
     test_ratio: float = 0.1,
     split_seed: int = 42,
     metadata: Optional[Mapping[str, Any]] = None,
+    stratify_by_model: bool = False,
+    include_residual_rf_meta: bool = False,
+    rf_impairments_baked: bool = False,
 ) -> Path:
     """Write generated ``RealizationSample`` records to an HDF5 file with grouped splits."""
     if not samples:
@@ -198,13 +250,23 @@ def write_dataset_hdf5(
         [s.params.realization_id for s in samples], dtype=np.int64
     )
 
-    splits_arr = assign_splits(
-        realization_id_arr,
-        train_ratio=train_ratio,
-        val_ratio=val_ratio,
-        test_ratio=test_ratio,
-        seed=split_seed,
-    )
+    if stratify_by_model:
+        splits_arr = assign_stratified_splits(
+            realization_id_arr,
+            channel_model_list,
+            train_ratio=train_ratio,
+            val_ratio=val_ratio,
+            test_ratio=test_ratio,
+            seed=split_seed,
+        )
+    else:
+        splits_arr = assign_splits(
+            realization_id_arr,
+            train_ratio=train_ratio,
+            val_ratio=val_ratio,
+            test_ratio=test_ratio,
+            seed=split_seed,
+        )
     verify_no_data_leakage(realization_id_arr, splits_arr)
 
     str_dtype = h5py.string_dtype(encoding="utf-8")
@@ -227,6 +289,15 @@ def write_dataset_hdf5(
         h5f.create_dataset(
             "split", data=[str(s) for s in splits_arr.tolist()], dtype=str_dtype
         )
+        if include_residual_rf_meta:
+            cfo_hz_arr = np.asarray(
+                [s.params.cfo_hz for s in samples], dtype=np.float32
+            )
+            sto_samples_arr = np.asarray(
+                [s.params.sto_samples for s in samples], dtype=np.float32
+            )
+            h5f.create_dataset("cfo_hz", data=cfo_hz_arr, dtype=np.float32)
+            h5f.create_dataset("sto_samples", data=sto_samples_arr, dtype=np.float32)
 
         h5f.attrs["num_samples"] = int(rx_arr.shape[0])
         h5f.attrs["num_bursts"] = int(rx_arr.shape[1])
@@ -236,6 +307,8 @@ def write_dataset_hdf5(
         h5f.attrs["val_ratio"] = float(val_ratio)
         h5f.attrs["test_ratio"] = float(test_ratio)
         h5f.attrs["split_seed"] = int(split_seed)
+        h5f.attrs["stratified_by_model"] = bool(stratify_by_model)
+        h5f.attrs["rf_impairments_baked"] = bool(rf_impairments_baked)
         if metadata is not None:
             for key, val in metadata.items():
                 if isinstance(val, (str, int, float, bool, np.number)):
@@ -297,6 +370,9 @@ class SSBChannelDataset(Dataset):
         mode: str = "multi_burst",
         burst_index: int = 0,
         load_in_memory: bool = False,
+        apply_rf_impairment: bool = False,
+        scs_hz: float = 30e3,
+        n_fft: int = 1024,
     ) -> None:
         super().__init__()
         if split is not None and split not in VALID_SPLITS:
@@ -309,6 +385,9 @@ class SSBChannelDataset(Dataset):
         self.mode = mode
         self.burst_index = int(burst_index)
         self.load_in_memory = bool(load_in_memory)
+        self.apply_rf_impairment = bool(apply_rf_impairment)
+        self.scs_hz = float(scs_hz)
+        self.n_fft = int(n_fft)
         self._h5f: Optional[h5py.File] = None
         self._cache: Optional[Dict[str, np.ndarray]] = None
 
@@ -318,6 +397,22 @@ class SSBChannelDataset(Dataset):
                 raise KeyError(
                     f"HDF5 file {self.hdf5_path} is missing required datasets: {missing}"
                 )
+
+            self._has_residual_rf_meta = "cfo_hz" in h5f and "sto_samples" in h5f
+            self.rf_impairments_baked = bool(h5f.attrs.get("rf_impairments_baked", False))
+            if self.apply_rf_impairment:
+                if not self._has_residual_rf_meta:
+                    raise KeyError(
+                        "apply_rf_impairment=True requires 'cfo_hz' and 'sto_samples' datasets in HDF5."
+                    )
+                if self.rf_impairments_baked:
+                    raise ValueError(
+                        "HDF5 dataset already has rf_impairments_baked=True; refusing to apply CFO/STO twice."
+                    )
+                if "subcarrier_spacing_hz" in h5f.attrs and scs_hz == 30e3:
+                    self.scs_hz = float(h5f.attrs["subcarrier_spacing_hz"])
+                if "n_fft" in h5f.attrs and n_fft == 1024:
+                    self.n_fft = int(h5f.attrs["n_fft"])
 
             all_ids = np.asarray(h5f["realization_id"][:], dtype=np.int64)
             all_splits = np.asarray(
@@ -358,6 +453,13 @@ class SSBChannelDataset(Dataset):
                     "realization_id": all_ids[idx],
                     "split": all_splits[idx],
                 }
+                if self._has_residual_rf_meta:
+                    self._cache["cfo_hz"] = np.asarray(
+                        h5f["cfo_hz"][idx], dtype=np.float32
+                    )
+                    self._cache["sto_samples"] = np.asarray(
+                        h5f["sto_samples"][idx], dtype=np.float32
+                    )
 
     @property
     def realization_ids(self) -> np.ndarray:
@@ -405,6 +507,16 @@ class SSBChannelDataset(Dataset):
             channel_model = str(self._cache["channel_model"][idx])
             realization_id = int(self._cache["realization_id"][idx])
             split = str(self._cache["split"][idx])
+            cfo_hz = (
+                float(self._cache["cfo_hz"][idx])
+                if self._has_residual_rf_meta
+                else None
+            )
+            sto_samples = (
+                float(self._cache["sto_samples"][idx])
+                if self._has_residual_rf_meta
+                else None
+            )
         else:
             file_idx = int(self._indices[idx])
             h5f = self._get_h5()
@@ -419,12 +531,30 @@ class SSBChannelDataset(Dataset):
             channel_model = _decode_str(h5f["channel_model"][file_idx])
             realization_id = int(h5f["realization_id"][file_idx])
             split = _decode_str(h5f["split"][file_idx])
+            cfo_hz = float(h5f["cfo_hz"][file_idx]) if self._has_residual_rf_meta else None
+            sto_samples = (
+                float(h5f["sto_samples"][file_idx])
+                if self._has_residual_rf_meta
+                else None
+            )
 
         if self.mode == "single_ssb":
             rx_np = rx_np[self.burst_index]
             h_true_np = h_true_np[self.burst_index]
 
-        return {
+        if self.apply_rf_impairment:
+            from src.features.dump_aware import apply_residual_cfo_sto
+
+            rx_np, h_true_np = apply_residual_cfo_sto(
+                rx_np,
+                h_true_np,
+                cfo_hz=float(cfo_hz),
+                sto_samples=float(sto_samples),
+                scs_hz=self.scs_hz,
+                n_fft=self.n_fft,
+            )
+
+        item: Dict[str, Any] = {
             "rx": torch.from_numpy(np.ascontiguousarray(rx_np)),
             "h_true": torch.from_numpy(np.ascontiguousarray(h_true_np)),
             "pci": pci,
@@ -437,6 +567,10 @@ class SSBChannelDataset(Dataset):
             "realization_id": realization_id,
             "split": split,
         }
+        if self._has_residual_rf_meta:
+            item["cfo_hz"] = float(cfo_hz)
+            item["sto_samples"] = float(sto_samples)
+        return item
 
 
 __all__ = [
@@ -445,6 +579,7 @@ __all__ = [
     "VALID_SPLITS",
     "SSBChannelDataset",
     "assign_splits",
+    "assign_stratified_splits",
     "build_dataset_hdf5",
     "split_realization_ids",
     "verify_no_data_leakage",

@@ -1,0 +1,126 @@
+{
+  "experiment_name": "run_13_sp_sepmixer_v2_144re",
+  "dataset_path": "results/dataset_3gpp_3p5g/dataset_3gpp_3p5g.h5",
+  "baselines_dir": "results/baselines_3gpp_3p5g",
+  "run11_dir": "results/run_11_3gpp_3p5g_144re",
+  "run12_dir": "results/run_12_sp_sepmixer_144re",
+  "output_dir": "results/run_13_sp_sepmixer_v2_144re",
+  "pilot_mode": "dmrs_only",
+  "num_pilots": 144,
+  "input_representation": "sp_frontend_5ch_plus_zsp_4d",
+  "norm_mode": "rms_only",
+  "token_layout": "pbch_48rb_only",
+  "num_tokens": 48,
+  "patch_size": [12, 1],
+  "io_shape": [5, 576, 1],
+  "loss": "standard_576_re_pbch_dmrs_mse",
+  "sp_frontend": {
+    "l_pos": 13,
+    "l_neg": 12,
+    "tau_low": 0.9,
+    "tau_gate": 0.25,
+    "omega_f_max": 0.15,
+    "dphi_t_max": 0.25,
+    "eps": 1e-08
+  },
+  "training": {
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "betas": [0.9, 0.999],
+    "weight_decay": 0.0001,
+    "scheduler": "warmup_cosine",
+    "warmup_epochs": 10,
+    "eta_min": 1e-06,
+    "grad_clip_norm": 1.0,
+    "batch_size": 256,
+    "epochs": 300,
+    "checkpoint_metric": "val_mean_nmse_576_db"
+  },
+  "models": [
+    {
+      "run_name": "sp_sepmixer_v2_l1",
+      "method_key": "sp_sepmixer_v2_l1",
+      "display_label": "SP-SepMixer v2-L1 (d=48)",
+      "short_label": "v2-L1 (d=48)",
+      "ablation_group": "v2-L1",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 48,
+        "num_layers": 1,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "bridge_gap",
+        "se_bias": true,
+        "global_token_rank": 16,
+        "use_shrink_gate": true
+      }
+    },
+    {
+      "run_name": "sp_sepmixer_v2_l2",
+      "method_key": "sp_sepmixer_v2_l2",
+      "display_label": "SP-SepMixer v2-L2 (d=40)",
+      "short_label": "v2-L2 (d=40)",
+      "ablation_group": "v2-L2",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 40,
+        "num_layers": 2,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "bridge_gap",
+        "se_bias": true,
+        "global_token_rank": 16,
+        "use_shrink_gate": true
+      }
+    },
+    {
+      "run_name": "sp_sepmixer_v2_l1_wide",
+      "method_key": "sp_sepmixer_v2_l1_wide",
+      "display_label": "SP-SepMixer v2-L1-Wide (d=64)",
+      "short_label": "v2-L1-Wide (d=64)",
+      "ablation_group": "v2-L1-Wide",
+      "model_name": "sp_sepmixer",
+      "use_stage_a": true,
+      "use_sp_film": true,
+      "sweep_enabled": true,
+      "model_kwargs": {
+        "in_channels": 5,
+        "d_model": 64,
+        "num_layers": 1,
+        "mlp_ratio": 2.0,
+        "se_reduction": 4,
+        "use_sp_film": true,
+        "gap_mode": "bridge_gap",
+        "se_bias": true,
+        "global_token_rank": 16,
+        "use_shrink_gate": true
+      }
+    }
+  ],
+  "evaluation": {
+    "sweep_seed": 42,
+    "suite_trials": 40,
+    "sweep_trials": 80,
+    "cal_trials": 300,
+    "sweep_batch_size": 64,
+    "plot_snr_db": 0.0,
+    "omit_cpu_latency": true,
+    "run12_a3_run_name": "a3_sp_sepmixer_bridge",
+    "sweep_models": [
+      "sp_sepmixer_v2_l1",
+      "sp_sepmixer_v2_l2",
+      "sp_sepmixer_v2_l1_wide"
+    ]
+  }
+}

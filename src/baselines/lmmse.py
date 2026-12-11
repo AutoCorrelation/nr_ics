@@ -289,6 +289,93 @@ def estimate_lmmse_oracle(
     )
 
 
+def compute_td_rf_phase_factor(
+    cfo_hz: float,
+    sto_samples: float,
+    n_fft: int = 1024,
+    n_cp: int = 72,
+    fs_hz: float = 30.72e6,
+) -> tuple[np.ndarray, float]:
+    """Compute exact TD RF phase rotation ``[240, 4]`` and CFO attenuation factor.
+
+    Matches ``src/data/td_channel.py`` lines 809-836 bit-for-bit so that
+    ``H_true = cfo_att * rot * H_freq``.
+    """
+    n_sym = int(n_fft) + int(n_cp)
+    k_rel = np.arange(-120, 120, dtype=np.float64)
+    l_idx = np.arange(SSB_NUM_SYMBOLS, dtype=np.float64)
+    sto_int = float(np.rint(float(sto_samples)))
+    t_mid = l_idx * float(n_sym) + sto_int + float(n_fft - 1) / 2.0
+    phase_cfo = (2.0 * math.pi / float(fs_hz)) * float(cfo_hz) * t_mid
+    eps = float(cfo_hz) * (float(n_fft) / float(fs_hz))
+    cfo_att = (
+        1.0
+        if abs(eps) < 1e-9
+        else float(
+            math.sin(math.pi * eps)
+            / (float(n_fft) * math.sin(math.pi * eps / float(n_fft)))
+        )
+    )
+    phase_sto = (2.0 * math.pi / float(n_fft)) * k_rel * float(sto_samples)
+    total_phase = phase_sto[:, None] + phase_cfo[None, :]
+    rot = (np.cos(total_phase) + 1j * np.sin(total_phase)).astype(
+        np.complex128, copy=False
+    )
+    return rot, cfo_att
+
+
+def derotate_channel_grids(
+    h_grids: np.ndarray,
+    cfo_hz: np.ndarray,
+    sto_samples: np.ndarray,
+    n_fft: int = 1024,
+    n_cp: int = 72,
+    fs_hz: float = 30.72e6,
+) -> np.ndarray:
+    """Remove per-realization CFO/STO phase and attenuation from TD channel grids."""
+    h_arr = np.asarray(h_grids, dtype=np.complex128)
+    if h_arr.ndim == 4 and h_arr.shape[1:] == (1, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
+        h_arr = h_arr[:, 0, :, :]
+    elif h_arr.ndim != 3 or h_arr.shape[1:] != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
+        raise ValueError(
+            f"h_grids must have shape (N, 240, 4) or (N, 1, 240, 4), got {h_arr.shape}"
+        )
+
+    n_samples = int(h_arr.shape[0])
+    cfo = np.asarray(cfo_hz, dtype=np.float64)
+    sto = np.asarray(sto_samples, dtype=np.float64)
+    if cfo.shape != (n_samples,):
+        raise ValueError(f"cfo_hz must have shape ({n_samples},), got {cfo.shape}")
+    if sto.shape != (n_samples,):
+        raise ValueError(
+            f"sto_samples must have shape ({n_samples},), got {sto.shape}"
+        )
+
+    n_sym = int(n_fft) + int(n_cp)
+    k_rel = np.arange(-120, 120, dtype=np.float64)
+    l_idx = np.arange(SSB_NUM_SYMBOLS, dtype=np.float64)
+    sto_int = np.rint(sto)
+    t_mid = (
+        l_idx[None, :] * float(n_sym)
+        + sto_int[:, None]
+        + float(n_fft - 1) / 2.0
+    )
+    phase_cfo = (2.0 * math.pi / float(fs_hz)) * cfo[:, None] * t_mid
+    eps = cfo * (float(n_fft) / float(fs_hz))
+    safe_eps = np.where(np.abs(eps) < 1e-9, 1.0, eps)
+    cfo_att = np.where(
+        np.abs(eps) < 1e-9,
+        1.0,
+        np.sin(math.pi * safe_eps)
+        / (float(n_fft) * np.sin(math.pi * safe_eps / float(n_fft))),
+    )
+    phase_sto = (2.0 * math.pi / float(n_fft)) * sto[:, None] * k_rel[None, :]
+    total_phase = phase_sto[:, :, None] + phase_cfo[:, None, :]
+    rot = np.cos(total_phase) + 1j * np.sin(total_phase)
+    h_aligned = h_arr * rot.conj() / cfo_att[:, None, None]
+    return h_aligned.astype(np.complex128, copy=False)
+
+
 def compute_empirical_covariance(h_grids: np.ndarray) -> np.ndarray:
     """Estimate the exact 960x960 empirical channel covariance ``R_HH = E[h h^H]``.
 
@@ -331,12 +418,21 @@ def estimate_lmmse_empirical_oracle(
     noise_var: float,
     pilot_mode: PilotMode = "dmrs_only",
     signal_power: float | None = None,
+    cfo_hz: float | None = None,
+    sto_samples: float | None = None,
+    n_fft: int = 1024,
+    n_cp: int = 72,
+    fs_hz: float = 30.72e6,
 ) -> np.ndarray:
     """True Empirical Oracle 2D LMMSE using sample covariance ``R_HH = E[h h^H]``.
 
     Unlike the parametric exponential-PDP approximation, this estimator uses the
     exact discrete-tap channel covariance estimated from independent realizations,
     providing a strict theoretical MMSE lower bound across all SNR regimes.
+    When ``cfo_hz`` or ``sto_samples`` is provided, aligns pilot LS observations
+    to the zero-CFO/STO covariance frame, scales the covariance by
+    ``cfo_att ** 2``, solves via Hermitian PD Cholesky, and re-applies the
+    exact TD RF phase rotation.
 
     Parameters
     ----------
@@ -351,11 +447,21 @@ def estimate_lmmse_empirical_oracle(
         :func:`compute_empirical_covariance`.
     noise_var : float
         True trial complex noise variance ``nv_true``.
-    pilot_mode : {"dmrs_only", "dmrs_pss_sss"}, default "dmrs_only"
-        Pilot set selection (144 REs vs. 398 REs).
+    pilot_mode : {"dmrs_only", "dmrs_sss", "dmrs_pss_sss"}, default "dmrs_only"
+        Pilot set selection (144, 271, or 398 REs).
     signal_power : float | None, optional
         Optional true average channel power ``E[|H|^2]`` for RX gain scaling.
         If ``None``, uses the native power of ``cov_full``.
+    cfo_hz : float | None, optional
+        Residual carrier frequency offset in Hz for genie-aligned covariance.
+    sto_samples : float | None, optional
+        Residual symbol timing offset in samples for genie-aligned covariance.
+    n_fft : int, default 1024
+        OFDM FFT size.
+    n_cp : int, default 72
+        Normal cyclic prefix length in samples.
+    fs_hz : float, default 30.72e6
+        Time-domain sampling rate in Hz.
 
     Returns
     -------
@@ -377,17 +483,43 @@ def estimate_lmmse_empirical_oracle(
         if cov_pow > 1e-12:
             scale = max(float(signal_power), 1e-12) / cov_pow
 
-    r_pp = scale * cov[np.ix_(p_flat, p_flat)]
-    r_all_p = scale * cov[:, p_flat]
+    if cfo_hz is not None or sto_samples is not None:
+        rot, cfo_att = compute_td_rf_phase_factor(
+            0.0 if cfo_hz is None else float(cfo_hz),
+            0.0 if sto_samples is None else float(sto_samples),
+            n_fft=n_fft,
+            n_cp=n_cp,
+            fs_hz=fs_hz,
+        )
+        h_ls_solve = h_ls_p * rot[k_p, l_p].conj()
+        eff_scale = scale * (cfo_att ** 2)
+    else:
+        rot = None
+        h_ls_solve = h_ls_p
+        eff_scale = scale
+
+    r_pp = eff_scale * cov[np.ix_(p_flat, p_flat)]
+    r_all_p = eff_scale * cov[:, p_flat]
     a_mat = r_pp + nv * np.eye(p_flat.size, dtype=np.complex128)
-    weights = np.linalg.solve(a_mat, h_ls_p)
+
+    try:
+        c_fac, lower = cho_factor(a_mat, lower=True, check_finite=False)
+        weights = cho_solve((c_fac, lower), h_ls_solve, check_finite=False)
+    except np.linalg.LinAlgError:
+        weights = np.linalg.solve(a_mat, h_ls_solve)
+
     h_est_flat = r_all_p @ weights
-    return h_est_flat.reshape(SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS)
+    h_est = h_est_flat.reshape(SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS)
+    if rot is not None:
+        h_est = h_est * rot
+    return h_est
 
 
 __all__ = [
     "DEFAULT_SCS_HZ",
     "DEFAULT_SYMBOL_DURATION_S",
+    "compute_td_rf_phase_factor",
+    "derotate_channel_grids",
     "compute_empirical_covariance",
     "estimate_lmmse_practical",
     "estimate_lmmse_oracle",
