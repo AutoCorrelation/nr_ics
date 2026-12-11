@@ -1,0 +1,47 @@
+{
+  "timestamp": "20261119_162540",
+  "sample_rate_hz": 30720000,
+  "duration_ms": 40.0,
+  "results": [
+    {
+      "carrier": "lgu",
+      "operator": "LG U+",
+      "ok": true,
+      "center_freq_mhz": 3450.0,
+      "pci": 457,
+      "gscn": 7812,
+      "ssb_offset": 210,
+      "rsrp_db": 49,
+      "cfo_hz": -3895,
+      "dump_gain_db": 65.0,
+      "peak_int16": 32768,
+      "clipping_ratio": 4e-06,
+      "overflows": 0,
+      "dat_file": "field_dump_02stairs/lgu_40ms.dat",
+      "json_file": "field_dump_02stairs/lgu_40ms.json"
+    },
+    {
+      "carrier": "kt",
+      "operator": "KT",
+      "ok": true,
+      "center_freq_mhz": 3547.5,
+      "pci": 698,
+      "gscn": 7881,
+      "ssb_offset": 272,
+      "rsrp_db": 46,
+      "cfo_hz": -3788,
+      "dump_gain_db": 65.0,
+      "peak_int16": 18974,
+      "clipping_ratio": 0.0,
+      "overflows": 0,
+      "dat_file": "field_dump_02stairs/kt_40ms.dat",
+      "json_file": "field_dump_02stairs/kt_40ms.json"
+    },
+    {
+      "carrier": "skt",
+      "operator": "SK Telecom",
+      "ok": false,
+      "reason": "SSB_NOT_FOUND"
+    }
+  ]
+}

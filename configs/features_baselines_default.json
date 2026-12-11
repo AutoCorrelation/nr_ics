@@ -1,0 +1,30 @@
+{
+  "features": {
+    "pilot_mode": "dmrs_only",
+    "supported_pilot_modes": [
+      "dmrs_only",
+      "dmrs_pss_sss"
+    ],
+    "norm_mode": "rms_only",
+    "supported_norm_modes": [
+      "rms_only",
+      "blind_align"
+    ],
+    "temporal_mode": "single_ssb",
+    "supported_temporal_modes": [
+      "single_ssb",
+      "multi_burst"
+    ],
+    "target_burst_idx": -1,
+    "include_conjugate_diff": true,
+    "eps": 1e-8
+  },
+  "baselines": {
+    "lmmse": {
+      "delay_spread_ns": 100.0,
+      "doppler_hz": 5.0,
+      "subcarrier_spacing_hz": 30000.0,
+      "carrier_frequency_hz": 3500000000.0
+    }
+  }
+}

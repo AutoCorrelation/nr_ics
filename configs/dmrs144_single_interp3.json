@@ -1,0 +1,31 @@
+{
+  "experiment_name": "dmrs144_single_interp3",
+  "pilot_mode": "dmrs_only",
+  "input_repr": "interp_mask_3ch",
+  "temporal_mode": "single_ssb",
+  "in_channels": 3,
+  "include_conjugate_diff": false,
+  "norm_mode": "rms_only",
+  "target_burst_idx": -1,
+  "data": {
+    "num_realizations": 20000,
+    "num_bursts": 2,
+    "t_ssb_ms": 20.0,
+    "rf_impairments": false,
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "test_ratio": 0.1,
+    "seed": 20261130
+  },
+  "training": {
+    "optimizer": "adam",
+    "lr": 0.001,
+    "scheduler": "reduce_lr_on_plateau",
+    "scheduler_factor": 0.5,
+    "scheduler_patience": 4,
+    "batch_size": 128,
+    "epochs": 60,
+    "early_stopping_patience": 12,
+    "seed": 20261130
+  }
+}

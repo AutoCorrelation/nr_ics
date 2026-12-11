@@ -1,0 +1,47 @@
+{
+  "capture_timestamp": "2026-11-19 15:39:33",
+  "operator": "LG U+",
+  "center_freq_hz": 3450000000.0,
+  "sample_rate_hz": 30720000,
+  "point_a_hz": 3440820000.0,
+  "duration_ms": 40.0,
+  "total_samples": 1228800,
+  "format": "int16_iq_interleaved",
+  "bytes_per_sample": 4,
+  "file_size_bytes": 4915200,
+  "num_prb": 51,
+  "scs_khz": 30,
+  "fft_size": 1024,
+  "sync_parameters": {
+    "target_pci": 429,
+    "nid_2_pss": 0,
+    "nid_1_sss": 143,
+    "detected_ssb_sc_offset": 210,
+    "ssb_center_freq_hz": 3450720000.0,
+    "gscn": 7812,
+    "arfcn_ssb": 630048,
+    "ssb_index": 2,
+    "measured_cfo_hz": -4209.0,
+    "rsrp_db_per_re": 62,
+    "pss_corr_peak_db": 106,
+    "ssb_pattern": "Case C",
+    "ssb_num_prb": 20,
+    "ssb_num_symbols": 4
+  },
+  "capture_quality": {
+    "rx_gain_db": 48.0,
+    "antenna": "RX2",
+    "peak_int16": 18043,
+    "rms_int16": 1091.09,
+    "rms_dbfs": -29.55,
+    "clipping_ratio": 0.0,
+    "overflows": 0
+  },
+  "verification": {
+    "verified_by_modem": true,
+    "status": "SYNC_LOCKED",
+    "pbch_ok_count": 1,
+    "is_barred": false,
+    "modem_log": "field_dump_01/logs/lgu_01_3450.000MHz.log"
+  }
+}

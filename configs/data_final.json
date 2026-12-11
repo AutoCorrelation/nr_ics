@@ -1,0 +1,71 @@
+{
+  "seed": 20261210,
+  "carrier_frequency_hz": 3550000000.0,
+  "subcarrier_spacing_hz": 30000.0,
+  "num_ssb_subcarriers": 240,
+  "num_ssb_symbols": 4,
+  "symbols_per_ms": 28.0,
+  "n_fft": 1024,
+  "multi_burst": {
+    "num_bursts": 1,
+    "t_ssb_ms": 20.0
+  },
+  "channel": {
+    "models": [
+      "TDL-A",
+      "TDL-B",
+      "TDL-C",
+      "TDL-D",
+      "TDL-E",
+      "CDL-A",
+      "CDL-B",
+      "CDL-C",
+      "CDL-D",
+      "CDL-E"
+    ],
+    "stratified_models": true,
+    "delay_spread_ns_range": [30.0, 1000.0],
+    "delay_spread_distribution": "mixture_log_uniform",
+    "delay_spread_mixture_ns": [
+      [50.0, 150.0, 0.55],
+      [150.0, 450.0, 0.35],
+      [30.0, 50.0, 0.05],
+      [450.0, 1000.0, 0.05]
+    ],
+    "doppler_hz_range": [0.0, 400.0],
+    "doppler_mixture_hz": [
+      [0.0, 30.0, 0.45],
+      [30.0, 100.0, 0.35],
+      [100.0, 200.0, 0.15],
+      [200.0, 400.0, 0.05]
+    ],
+    "snr_db_range": [-15.0, 25.0],
+    "snr_mixture_db": [
+      [0.0, 20.0, 0.60],
+      [-10.0, 0.0, 0.20],
+      [20.0, 25.0, 0.15],
+      [-15.0, -10.0, 0.05]
+    ],
+    "pci_range": [0, 1007],
+    "ssb_index_range": [0, 7],
+    "normalize_channel": true,
+    "device": "auto"
+  },
+  "rf_impairments": {
+    "enabled": false
+  },
+  "residual_rf": {
+    "cfo_hz_range": [-150.0, 150.0],
+    "sto_samples_range": [-6.0, 6.0],
+    "n_fft": 1024,
+    "bake_rf_impairment": false
+  },
+  "split": {
+    "train_ratio": 0.8,
+    "val_ratio": 0.1,
+    "test_ratio": 0.1,
+    "group_by": "realization_id",
+    "stratify_by": "channel_model",
+    "seed": 20261210
+  }
+}

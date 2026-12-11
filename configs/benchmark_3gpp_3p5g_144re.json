@@ -1,0 +1,101 @@
+{
+  "experiment_name": "run_11_3gpp_3p5g_144re",
+  "dataset_path": "results/dataset_3gpp_3p5g/dataset_3gpp_3p5g.h5",
+  "baselines_dir": "results/baselines_3gpp_3p5g",
+  "output_dir": "results/run_11_3gpp_3p5g_144re",
+  "pilot_mode": "dmrs_only",
+  "num_pilots": 144,
+  "input_representation": "pbch_576_ls_1d_freq_interp_2ch",
+  "norm_mode": "rms_only",
+  "token_layout": "pbch_48rb_only",
+  "num_tokens": 48,
+  "patch_size": [12, 1],
+  "io_shape": [2, 576, 1],
+  "loss": "standard_576_re_pbch_dmrs_mse",
+  "training": {
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "betas": [0.9, 0.999],
+    "weight_decay": 0.0001,
+    "scheduler": "warmup_cosine",
+    "warmup_epochs": 10,
+    "eta_min": 1e-06,
+    "grad_clip_norm": 1.0,
+    "batch_size": 256,
+    "epochs": 300,
+    "checkpoint_metric": "val_mean_nmse_576_db"
+  },
+  "models": [
+    {
+      "run_name": "mlp_mixer_l1_s48",
+      "display_label": "MLP-Mixer (L=1, C=64, drop=0.0)",
+      "short_label": "MLP-Mixer (L=1)",
+      "model_name": "mlp_mixer",
+      "use_channel_tokens": false,
+      "model_kwargs": {
+        "in_channels": 2,
+        "grid_freq": 576,
+        "grid_time": 1,
+        "patch_size": [12, 1],
+        "d_model": 64,
+        "num_layers": 1,
+        "token_mlp_dim": 128,
+        "channel_mlp_dim": 256,
+        "dropout": 0.0
+      }
+    },
+    {
+      "run_name": "vit_blind_l1_s48",
+      "display_label": "ViT (Blind, L=1, d=128)",
+      "short_label": "ViT (Blind)",
+      "model_name": "ce_vit",
+      "use_channel_tokens": false,
+      "model_kwargs": {
+        "in_channels": 2,
+        "grid_freq": 576,
+        "grid_time": 1,
+        "patch_size": [12, 1],
+        "d_model": 128,
+        "num_heads": 4,
+        "num_layers": 1,
+        "mlp_ratio": 2.0,
+        "use_channel_tokens": false,
+        "output_mode": "full",
+        "use_cls_token": false,
+        "num_registers": 0
+      }
+    },
+    {
+      "run_name": "ce_vit_token_l1_s48",
+      "display_label": "CE-ViT (Token, L=1, d=128)",
+      "short_label": "CE-ViT (Token)",
+      "model_name": "ce_vit",
+      "use_channel_tokens": true,
+      "model_kwargs": {
+        "in_channels": 2,
+        "grid_freq": 576,
+        "grid_time": 1,
+        "patch_size": [12, 1],
+        "d_model": 128,
+        "num_heads": 4,
+        "num_layers": 1,
+        "mlp_ratio": 2.0,
+        "use_channel_tokens": true,
+        "output_mode": "full",
+        "use_cls_token": false,
+        "num_registers": 0
+      }
+    }
+  ],
+  "evaluation": {
+    "sweep_seed": 42,
+    "suite_trials": 40,
+    "sweep_trials": 80,
+    "cal_trials": 300,
+    "sweep_batch_size": 64,
+    "plot_snr_db": 0.0,
+    "omit_cpu_latency": true,
+    "excluded_baselines": ["dft_ce", "dft_ce_freq_only"]
+  }
+}
