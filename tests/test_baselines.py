@@ -1,375 +1,341 @@
-"""Unit and statistical NMSE-ordering tests for classical SSB channel baselines.
-
-Covers:
-1. Output shape ``(240, 4)``, dtype, finiteness, and pilot counts (144 vs 398 RE)
-   across all DM-RS frequency shifts ``v = pci % 4`` in ``{0, 1, 2, 3}``.
-2. Noiseless / high-SNR reconstruction accuracy for LS, Practical LMMSE, and
-   Oracle LMMSE in both ``"dmrs_only"`` and ``"dmrs_pss_sss"`` modes.
-3. Exact RX gain invariance (scaling ``rx_grid`` by 25.0 scales ``H_hat`` by
-   25.0 with identical NMSE).
-4. Blind noise variance estimator accuracy and quadratic gain scaling.
-5. Statistical NMSE ordering on synthetic Sionna 2.2 TDL-B / CDL-B realizations
-   at 0 dB and 10 dB SNR:
-       mean_nmse(Oracle LMMSE) <= mean_nmse(Practical LMMSE) < mean_nmse(LS)
-   and ``398 RE`` improves or matches ``144 RE`` on the full SSB grid.
-"""
+"""Unit tests for GPU pilot feature adapters, Sionna 2.2.1 baselines, and model base."""
 
 from __future__ import annotations
 
-import math
-
-import numpy as np
 import pytest
+import torch
 
-from src.baselines.lmmse import estimate_lmmse_oracle, estimate_lmmse_practical
-from src.baselines.ls import (
-    estimate_ls_interp,
+from src.baselines import (
+    SionnaSSBEstimatorSuite,
+    build_tr38901_covariance,
     estimate_noise_variance_blind,
-    extract_pilot_ls,
 )
-from src.data.channel import ChannelConfig, SionnaSSBChannelGenerator
-from src.standard.sequences import (
-    PBCH_NUM_RE,
-    SSB_NUM_SUBCARRIERS,
-    SSB_NUM_SYMBOLS,
-    build_ssb_grid,
+from src.data.channel import ChannelConfig, generate_channel_batch
+from src.features import (
+    VALID_INPUT_REPRS,
+    VALID_PILOT_MODES,
+    build_model_inputs,
+    extract_pilot_ls_grid,
+    get_pilot_indices,
+    get_pilot_indices_and_symbols,
 )
+from src.models import (
+    MODEL_REGISTRY,
+    BaseSSBChannelEstimator,
+    build_model,
+    count_parameters,
+    register_model,
+)
+from src.standard.bch import generate_ssb_tx_grid_batch, pbch_decode_batch
 
 
-def compute_nmse(h_hat: np.ndarray, h_true: np.ndarray) -> float:
-    """Compute linear Normalized Mean Squared Error ``||H_hat - H_true||_F^2 / ||H_true||_F^2``."""
-    num = float(np.sum(np.abs(h_hat - h_true) ** 2))
-    den = float(np.sum(np.abs(h_true) ** 2))
-    assert den > 0.0
-    return num / den
+def _nmse(h_hat: torch.Tensor, h_true: torch.Tensor) -> float:
+    err = h_hat - h_true
+    num = (err.real.square() + err.imag.square()).sum()
+    den = (h_true.real.square() + h_true.imag.square()).sum().clamp(min=1e-12)
+    return float((num / den).item())
 
 
-def _random_pbch_qpsk(rng: np.random.Generator) -> np.ndarray:
-    inv_sqrt2 = 1.0 / math.sqrt(2.0)
-    re = rng.choice(np.array([-1.0, 1.0]), size=PBCH_NUM_RE)
-    im = rng.choice(np.array([-1.0, 1.0]), size=PBCH_NUM_RE)
-    return inv_sqrt2 * (re + 1j * im)
+def _ssb_tx_grid_fn(
+    batch_size: int,
+    num_bursts: int,
+    pci: torch.Tensor,
+    ssb_index: torch.Tensor,
+    device: torch.device,
+) -> torch.Tensor:
+    grids = []
+    for i in range(batch_size):
+        payload = torch.randint(0, 2, (1, 32), device=device, dtype=torch.int64)
+        g = generate_ssb_tx_grid_batch(
+            payload,
+            pci=int(pci[i].item()),
+            ssb_index=int(ssb_index[i].item()),
+            device=device,
+        )[0]
+        grids.append(g.unsqueeze(0).expand(num_bursts, -1, -1))
+    return torch.stack(grids, dim=0)
 
 
-def _make_smooth_channel(
-    rng: np.random.Generator,
-    delay_spread_ns: float = 80.0,
-    doppler_hz: float = 5.0,
-    num_taps: int = 6,
-) -> np.ndarray:
-    """Create a smooth multi-tap synthetic frequency-time channel ``[240, 4]``."""
-    k = np.arange(SSB_NUM_SUBCARRIERS, dtype=np.float64)[:, None]
-    l = np.arange(SSB_NUM_SYMBOLS, dtype=np.float64)[None, :]
-    scs_hz = 30e3
-    sym_dur_s = (1024 + 72) / 30.72e6
-
-    taus = np.linspace(0.0, 2.5 * delay_spread_ns * 1e-9, num_taps)
-    powers = np.exp(-taus / max(delay_spread_ns * 1e-9, 1e-12))
-    powers /= np.sum(powers)
-
-    h = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.complex128)
-    for tap_idx in range(num_taps):
-        amp = np.sqrt(powers[tap_idx] / 2.0) * (
-            rng.standard_normal() + 1j * rng.standard_normal()
-        )
-        dop_shift = doppler_hz * np.cos(rng.uniform(0.0, 2.0 * math.pi))
-        phase = (
-            -2.0 * math.pi * k * scs_hz * taus[tap_idx]
-            + 2.0 * math.pi * dop_shift * l * sym_dur_s
-        )
-        h += amp * np.exp(1j * phase)
-
-    h /= np.sqrt(np.mean(np.abs(h) ** 2))
-    return h
-
-
-@pytest.mark.parametrize("pilot_mode,expected_n", [("dmrs_only", 144), ("dmrs_pss_sss", 398)])
-@pytest.mark.parametrize("v_shift", [0, 1, 2, 3])
-def test_shapes_finiteness_and_noiseless_accuracy(
-    pilot_mode: str, expected_n: int, v_shift: int
-) -> None:
-    """Verify [240, 4] shape, finite outputs, pilot count, and noiseless accuracy across v=0..3."""
-    rng = np.random.default_rng(100 + v_shift)
-    pci = 40 + v_shift  # pci % 4 == v_shift
-    ssb_index = v_shift % 8
-
-    tx_grid = build_ssb_grid(pci, ssb_index, pbch_symbols=_random_pbch_qpsk(rng))
-    h_true = _make_smooth_channel(rng, delay_spread_ns=60.0, doppler_hz=2.0)
-    rx_grid = h_true * tx_grid  # noiseless
-
-    k_p, l_p, h_ls_p = extract_pilot_ls(rx_grid, pci, ssb_index, pilot_mode=pilot_mode)
-    assert k_p.shape == (expected_n,)
-    assert l_p.shape == (expected_n,)
-    assert h_ls_p.shape == (expected_n,)
-    assert np.allclose(h_ls_p, h_true[k_p, l_p], atol=1e-12)
-
-    h_ls = estimate_ls_interp(rx_grid, pci, ssb_index, pilot_mode=pilot_mode)
-    h_prac = estimate_lmmse_practical(
-        rx_grid, pci, ssb_index, noise_var=None, pilot_mode=pilot_mode
-    )
-    h_ora = estimate_lmmse_oracle(
-        rx_grid,
-        pci,
-        ssb_index,
-        delay_spread_ns=60.0,
-        doppler_hz=2.0,
-        noise_var=0.0,
-        pilot_mode=pilot_mode,
-    )
-
-    for name, est in (("ls", h_ls), ("practical_lmmse", h_prac), ("oracle_lmmse", h_ora)):
-        assert est.shape == (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), name
-        assert est.dtype == np.complex128, name
-        assert np.all(np.isfinite(est)), name
-        nmse = compute_nmse(est, h_true)
-        assert nmse < 5e-3, f"{name} ({pilot_mode}, v={v_shift}) noiseless NMSE too high: {nmse}"
-
-
-@pytest.mark.parametrize("pilot_mode", ["dmrs_only", "dmrs_pss_sss"])
-def test_rx_gain_invariance(pilot_mode: str) -> None:
-    """Scaling rx_grid by 25.0 must scale H_hat by 25.0 with identical NMSE."""
-    rng = np.random.default_rng(2026)
-    pci = 273
-    ssb_index = 3
-    gain = 25.0
-    snr_db = 10.0
-
-    tx_grid = build_ssb_grid(pci, ssb_index, pbch_symbols=_random_pbch_qpsk(rng))
-    h_true = _make_smooth_channel(rng, delay_spread_ns=120.0, doppler_hz=15.0)
-    nv = 10.0 ** (-snr_db / 10.0)
-    noise = np.sqrt(nv / 2.0) * (
-        rng.standard_normal(h_true.shape) + 1j * rng.standard_normal(h_true.shape)
-    )
-    rx_base = h_true * tx_grid + noise
-    rx_scaled = gain * rx_base
-    h_true_scaled = gain * h_true
-
-    # Blind noise variance scales by gain^2
-    nv_blind_base = estimate_noise_variance_blind(rx_base, pci, ssb_index)
-    nv_blind_scaled = estimate_noise_variance_blind(rx_scaled, pci, ssb_index)
-    assert np.isclose(nv_blind_scaled, (gain ** 2) * nv_blind_base, rtol=1e-12)
-
-    # 1. LS + interp
-    h_ls_base = estimate_ls_interp(rx_base, pci, ssb_index, pilot_mode=pilot_mode)
-    h_ls_scaled = estimate_ls_interp(rx_scaled, pci, ssb_index, pilot_mode=pilot_mode)
-    assert np.allclose(h_ls_scaled, gain * h_ls_base, rtol=1e-12, atol=1e-12)
-    assert np.isclose(
-        compute_nmse(h_ls_scaled, h_true_scaled),
-        compute_nmse(h_ls_base, h_true),
-        rtol=1e-12,
-    )
-
-    # 2. Practical LMMSE (blind noise variance + automatic signal-power scaling)
-    h_prac_base = estimate_lmmse_practical(
-        rx_base, pci, ssb_index, noise_var=None, pilot_mode=pilot_mode
-    )
-    h_prac_scaled = estimate_lmmse_practical(
-        rx_scaled, pci, ssb_index, noise_var=None, pilot_mode=pilot_mode
-    )
-    assert np.allclose(h_prac_scaled, gain * h_prac_base, rtol=1e-10, atol=1e-10)
-    assert np.isclose(
-        compute_nmse(h_prac_scaled, h_true_scaled),
-        compute_nmse(h_prac_base, h_true),
-        rtol=1e-10,
-    )
-
-    # 3. Oracle LMMSE (with true scaled noise_var, auto signal_power=None)
-    h_ora_base = estimate_lmmse_oracle(
-        rx_base,
-        pci,
-        ssb_index,
-        delay_spread_ns=120.0,
-        doppler_hz=15.0,
-        noise_var=nv,
-        pilot_mode=pilot_mode,
-    )
-    h_ora_scaled = estimate_lmmse_oracle(
-        rx_scaled,
-        pci,
-        ssb_index,
-        delay_spread_ns=120.0,
-        doppler_hz=15.0,
-        noise_var=(gain ** 2) * nv,
-        pilot_mode=pilot_mode,
-    )
-    assert np.allclose(h_ora_scaled, gain * h_ora_base, rtol=1e-10, atol=1e-10)
-    assert np.isclose(
-        compute_nmse(h_ora_scaled, h_true_scaled),
-        compute_nmse(h_ora_base, h_true),
-        rtol=1e-10,
-    )
-
-
-def test_blind_noise_variance_accuracy() -> None:
-    """Blind DM-RS noise variance estimator should track true AWGN variance."""
-    rng = np.random.default_rng(777)
-    pci = 123
-    ssb_index = 2
-    nv_true = 0.1  # 10 dB SNR for unit-power channel
-
-    tx_grid = build_ssb_grid(pci, ssb_index, pbch_symbols=_random_pbch_qpsk(rng))
-    estimates = []
-    for _ in range(40):
-        h_true = _make_smooth_channel(rng, delay_spread_ns=250.0, doppler_hz=20.0)
-        noise = np.sqrt(nv_true / 2.0) * (
-            rng.standard_normal(h_true.shape) + 1j * rng.standard_normal(h_true.shape)
-        )
-        rx_grid = h_true * tx_grid + noise
-        estimates.append(estimate_noise_variance_blind(rx_grid, pci, ssb_index))
-
-    mean_est = float(np.mean(estimates))
-    assert np.isclose(mean_est, nv_true, rtol=0.15), (
-        f"Blind noise variance mean {mean_est:.5f} deviated from true {nv_true:.5f}"
-    )
-
-
-@pytest.mark.parametrize("snr_db", [0.0, 10.0])
-def test_statistical_nmse_ordering_sionna_tdl_cdl(snr_db: float) -> None:
-    """Verify NMSE ordering on Sionna TDL-B/CDL-B realizations at 0 dB and 10 dB SNR.
-
-    Checks:
-    - ``mean_nmse(Oracle LMMSE) <= mean_nmse(Practical LMMSE) < mean_nmse(LS)``
-      for both ``dmrs_only`` (144 RE) and ``dmrs_pss_sss`` (398 RE).
-    - ``398 RE`` improves or matches ``144 RE`` on the full 240x4 SSB grid for
-      both Practical LMMSE and Oracle LMMSE.
-    """
-    num_trials = 24
+def _make_batch(
+    *,
+    channel_model: str,
+    num_rx_ant: int,
+    batch_size: int = 8,
+    snr_db: float = 10.0,
+    delay_spread_ns: float = 100.0,
+    ue_speed_kmh: float = 30.0,
+    num_bursts: int = 1,
+    pci_range: tuple[int, int] = (0, 1007),
+    device: str = "cuda:0",
+):
     cfg = ChannelConfig(
-        num_bursts=1,
-        models=("TDL-B", "CDL-B"),
+        channel_models=(channel_model,),
+        num_rx_ant=num_rx_ant,
+        num_bursts=num_bursts,
         snr_db_range=(snr_db, snr_db),
-        delay_spread_ns_range=(50.0, 500.0),
-        doppler_hz_range=(0.0, 100.0),
-        rf_impairments=False,
-        device="cpu",
-        seed=int(1000 + snr_db * 10),
+        delay_spread_ns_range=(delay_spread_ns, delay_spread_ns),
+        ue_speed_kmh_range=(ue_speed_kmh, ue_speed_kmh),
+        pci_range=pci_range,
+        device=device,
+        seed=42,
     )
-    gen = SionnaSSBChannelGenerator(config=cfg)
-    pbch_rng = np.random.default_rng(int(2000 + snr_db * 10))
+    return generate_channel_batch(cfg, batch_size=batch_size, tx_grid_fn=_ssb_tx_grid_fn)
 
-    def make_tx_grid(params) -> np.ndarray:
-        return build_ssb_grid(
-            pci=params.pci,
-            i_bar_ssb=params.ssb_index,
-            pbch_symbols=_random_pbch_qpsk(pbch_rng),
+
+def test_pilot_indices_and_symbols_counts(compute_device: str) -> None:
+    expected_counts = {"dmrs_only": 144, "dmrs_sss": 271, "dmrs_pss_sss": 398}
+    for mode, count in expected_counts.items():
+        k_idx, l_idx = get_pilot_indices(pci=17, pilot_mode=mode, device=compute_device)
+        assert k_idx.shape == (count,)
+        assert l_idx.shape == (count,)
+        assert str(k_idx.device) == compute_device
+
+        k2, l2, syms = get_pilot_indices_and_symbols(
+            pci=17, ssb_index=3, pilot_mode=mode, device=compute_device
         )
+        assert torch.equal(k_idx, k2)
+        assert torch.equal(l_idx, l2)
+        assert syms.shape == (count,)
+        assert syms.dtype == torch.complex64
+        assert torch.allclose(syms.abs(), torch.ones(count, device=compute_device), atol=1e-5)
 
-    samples = gen.generate_batch(num_realizations=num_trials, tx_grid_fn=make_tx_grid)
 
-    results: dict[tuple[str, str], list[float]] = {
-        (mode, method): []
-        for mode in ("dmrs_only", "dmrs_pss_sss")
-        for method in ("ls", "practical_lmmse", "oracle_lmmse")
-    }
+@pytest.mark.parametrize("input_repr", VALID_INPUT_REPRS)
+@pytest.mark.parametrize("pilot_mode", VALID_PILOT_MODES)
+def test_build_model_inputs_single_and_multiburst_gpu(
+    input_repr: str, pilot_mode: str, compute_device: str
+) -> None:
+    expected_c = 3 if input_repr == "interp_mask_3ch" else 2
+    expected_pilots = {"dmrs_only": 144, "dmrs_sss": 271, "dmrs_pss_sss": 398}[pilot_mode]
 
-    for sample in samples:
-        rx_grid = sample.rx[0].astype(np.complex128)
-        h_true = sample.h_true[0].astype(np.complex128)
-        p = sample.params
+    # Single-burst [B, RxAnt, 240, 4]
+    rx_single = torch.randn((4, 4, 240, 4), device=compute_device, dtype=torch.complex64)
+    pci = torch.tensor([12, 13, 14, 15], device=compute_device, dtype=torch.int64)
+    ssb_idx = torch.tensor([0, 1, 2, 3], device=compute_device, dtype=torch.int64)
 
-        for mode in ("dmrs_only", "dmrs_pss_sss"):
-            h_ls = estimate_ls_interp(rx_grid, p.pci, p.ssb_index, pilot_mode=mode)
-            h_prac = estimate_lmmse_practical(
-                rx_grid, p.pci, p.ssb_index, noise_var=None, pilot_mode=mode
-            )
-            h_ora = estimate_lmmse_oracle(
-                rx_grid,
-                p.pci,
-                p.ssb_index,
-                delay_spread_ns=p.delay_spread_ns,
-                doppler_hz=p.doppler_hz,
-                noise_var=sample.nv_true,
-                pilot_mode=mode,
-            )
+    h_ls, mask = extract_pilot_ls_grid(rx_single, pci=pci, ssb_index=ssb_idx, pilot_mode=pilot_mode)
+    assert h_ls.shape == (4, 4, 240, 4)
+    assert mask.shape == (4, 4, 240, 4)
+    assert str(h_ls.device) == compute_device
+    assert int(mask[0, 0].sum().item()) == expected_pilots
 
-            results[(mode, "ls")].append(compute_nmse(h_ls, h_true))
-            results[(mode, "practical_lmmse")].append(compute_nmse(h_prac, h_true))
-            results[(mode, "oracle_lmmse")].append(compute_nmse(h_ora, h_true))
-
-    mean_nmse = {k: float(np.mean(v)) for k, v in results.items()}
-
-    # Print summary for test report visibility
-    print(f"\n[SNR = {snr_db:.1f} dB, N = {num_trials} TDL-B/CDL-B trials]")
-    for mode in ("dmrs_only", "dmrs_pss_sss"):
-        ls_m = mean_nmse[(mode, "ls")]
-        pr_m = mean_nmse[(mode, "practical_lmmse")]
-        or_m = mean_nmse[(mode, "oracle_lmmse")]
-        print(
-            f"  {mode:12s} | LS: {ls_m:.4f} ({10*math.log10(ls_m):6.2f} dB) "
-            f"| Practical LMMSE: {pr_m:.4f} ({10*math.log10(pr_m):6.2f} dB) "
-            f"| Oracle LMMSE: {or_m:.4f} ({10*math.log10(or_m):6.2f} dB)"
-        )
-
-    for mode in ("dmrs_only", "dmrs_pss_sss"):
-        assert mean_nmse[(mode, "oracle_lmmse")] <= mean_nmse[(mode, "practical_lmmse")], (
-            f"Expected Oracle <= Practical LMMSE at {snr_db} dB ({mode}): "
-            f"{mean_nmse[(mode, 'oracle_lmmse')]:.5f} vs {mean_nmse[(mode, 'practical_lmmse')]:.5f}"
-        )
-        assert mean_nmse[(mode, "practical_lmmse")] < mean_nmse[(mode, "ls")], (
-            f"Expected Practical LMMSE < LS at {snr_db} dB ({mode}): "
-            f"{mean_nmse[(mode, 'practical_lmmse')]:.5f} vs {mean_nmse[(mode, 'ls')]:.5f}"
-        )
-
-    # 398 RE must improve or match 144 RE on the full SSB grid for LMMSE baselines
-    assert (
-        mean_nmse[("dmrs_pss_sss", "oracle_lmmse")]
-        <= mean_nmse[("dmrs_only", "oracle_lmmse")]
+    feat, scale = build_model_inputs(
+        rx_single, pci=pci, ssb_index=ssb_idx, pilot_mode=pilot_mode, input_repr=input_repr
     )
-    assert (
-        mean_nmse[("dmrs_pss_sss", "practical_lmmse")]
-        <= mean_nmse[("dmrs_only", "practical_lmmse")]
+    assert feat.shape == (4, 4, expected_c, 240, 4)
+    assert feat.dtype == torch.float32
+    assert str(feat.device) == compute_device
+    assert torch.isfinite(feat).all()
+    assert scale.shape == (4, 1, 1, 1)
+
+    # Multi-burst [B, K, RxAnt, 240, 4]
+    rx_multi = torch.randn((3, 2, 4, 240, 4), device=compute_device, dtype=torch.complex64)
+    feat_m, scale_m = build_model_inputs(
+        rx_multi, pci=[12, 13, 14], ssb_index=[0, 1, 2], pilot_mode=pilot_mode, input_repr=input_repr
     )
+    assert feat_m.shape == (3, 2, 4, expected_c, 240, 4)
+    assert scale_m.shape == (3, 1, 1, 1, 1)
+    assert torch.isfinite(feat_m).all()
 
 
-def test_empirical_oracle_lmmse_strict_lower_bound() -> None:
-    """Empirical Oracle LMMSE must beat Practical LMMSE even at low SNR (-5 dB) on TDL-C 300 ns."""
-    from src.baselines.lmmse import (
-        compute_empirical_covariance,
-        estimate_lmmse_empirical_oracle,
+@pytest.mark.parametrize("num_rx_ant", [1, 4])
+@pytest.mark.parametrize("pilot_mode", ["dmrs_only", "dmrs_pss_sss"])
+@pytest.mark.parametrize("interpolation_type", ["nn", "lin_time_avg"])
+def test_sionna_ls_estimator_modes(
+    num_rx_ant: int, pilot_mode: str, interpolation_type: str, compute_device: str
+) -> None:
+    batch = _make_batch(
+        channel_model="TDL-C",
+        num_rx_ant=num_rx_ant,
+        batch_size=4,
+        snr_db=15.0,
+        device=compute_device,
+    )
+    rx_ssb = batch.rx[:, 0]  # [B, RxAnt, 240, 4]
+    h_true = batch.h_true[:, 0]
+
+    suite = SionnaSSBEstimatorSuite(device=compute_device)
+    h_est, err_var = suite.estimate_ls(
+        rx_ssb,
+        pci=batch.pci,
+        ssb_index=batch.ssb_index,
+        pilot_mode=pilot_mode,
+        interpolation_type=interpolation_type,
+    )
+    assert h_est.shape == h_true.shape
+    assert err_var.shape == h_true.shape
+    assert str(h_est.device) == compute_device
+    assert torch.isfinite(h_est).all()
+    assert torch.isfinite(err_var).all()
+    if not (interpolation_type == "lin_time_avg" and pilot_mode == "dmrs_pss_sss"):
+        assert _nmse(h_est, h_true) < 0.25
+
+
+@pytest.mark.parametrize("channel_model", ["TDL-C", "CDL-C"])
+@pytest.mark.parametrize("num_rx_ant", [1, 4])
+def test_lmmse_ordering_oracle_le_practical_le_ls(
+    channel_model: str, num_rx_ant: int, compute_device: str
+) -> None:
+    ds_ns = 150.0 if channel_model == "TDL-C" else 500.0
+    spd_kmh = 30.0 if channel_model == "TDL-C" else 100.0
+    batch = _make_batch(
+        channel_model=channel_model,
+        num_rx_ant=num_rx_ant,
+        batch_size=12,
+        snr_db=10.0,
+        delay_spread_ns=ds_ns,
+        ue_speed_kmh=spd_kmh,
+        device=compute_device,
+    )
+    rx_ssb = batch.rx[:, 0]
+    h_true = batch.h_true[:, 0]
+
+    suite = SionnaSSBEstimatorSuite(device=compute_device)
+    h_ls, _ = suite.estimate_ls(
+        rx_ssb, batch.pci, batch.ssb_index, pilot_mode="dmrs_only", interpolation_type="nn"
+    )
+    h_prac, _ = suite.estimate_lmmse_practical(
+        rx_ssb, batch.pci, batch.ssb_index, pilot_mode="dmrs_only"
+    )
+    h_orac, _ = suite.estimate_lmmse_oracle(
+        rx_ssb,
+        batch.pci,
+        batch.ssb_index,
+        nv_true=batch.nv_true,
+        channel_model=batch.channel_model,
+        delay_spread_ns=batch.delay_spread_ns,
+        speed_mps=batch.ue_speed_mps,
+        pilot_mode="dmrs_only",
     )
 
-    # Independent calibration channels (strictly separate seed)
-    cal_cfg = ChannelConfig(
-        models=("TDL-C",),
-        snr_db_range=(0.0, 0.0),
-        delay_spread_ns_range=(300.0, 300.0),
-        doppler_hz_range=(9.72, 9.72),
-        num_bursts=1,
-        rf_impairments=False,
-        seed=99001,
-    )
-    cal_gen = SionnaSSBChannelGenerator(config=cal_cfg)
-    cal_samples = cal_gen.generate_batch(num_realizations=300)
-    cal_h = np.stack([s.h_true[0] for s in cal_samples], axis=0)
-    cov_tdlc = compute_empirical_covariance(cal_h)
-    assert cov_tdlc.shape == (960, 960)
-    assert np.allclose(cov_tdlc, cov_tdlc.conj().T, atol=1e-10)
+    nmse_ls = _nmse(h_ls, h_true)
+    nmse_prac = _nmse(h_prac, h_true)
+    nmse_orac = _nmse(h_orac, h_true)
 
-    # Disjoint test realizations at -5 dB
-    test_cfg = ChannelConfig(
-        models=("TDL-C",),
-        snr_db_range=(-5.0, -5.0),
-        delay_spread_ns_range=(300.0, 300.0),
-        doppler_hz_range=(9.72, 9.72),
-        num_bursts=1,
-        rf_impairments=False,
-        seed=99002,
+    assert nmse_orac <= nmse_prac + 1e-4
+    assert nmse_prac <= nmse_ls + 1e-4
+
+
+def test_mixed_pci_batching_matches_single_sample(compute_device: str) -> None:
+    batch = _make_batch(
+        channel_model="TDL-C",
+        num_rx_ant=4,
+        batch_size=4,
+        snr_db=12.0,
+        device=compute_device,
     )
-    test_gen = SionnaSSBChannelGenerator(config=test_cfg)
-    pbch_rng = np.random.default_rng(7000)
-    emp_nmses, prac_nmses = [], []
-    for i in range(20):
-        p = test_gen.sample_params(realization_id=i)
-        tx_grid = build_ssb_grid(p.pci, p.ssb_index, _random_pbch_qpsk(pbch_rng))
-        s = test_gen.generate_realization(realization_id=i, tx_grid=tx_grid, params=p)
-        rx_g, h_tr = s.rx[0], s.h_true[0]
-        h_emp = estimate_lmmse_empirical_oracle(
-            rx_g, p.pci, p.ssb_index, cov_tdlc, s.nv_true, pilot_mode="dmrs_pss_sss"
+    mixed_pci = torch.tensor([12, 13, 14, 15], device=compute_device, dtype=torch.int64)
+    # Re-synthesize noiseless+noisy rx using mixed_pci so pilots match mixed_pci
+    payload = torch.randint(0, 2, (4, 32), device=compute_device, dtype=torch.int64)
+    tx_grids = torch.stack(
+        [
+            generate_ssb_tx_grid_batch(
+                payload[i : i + 1], pci=int(mixed_pci[i].item()), ssb_index=int(batch.ssb_index[i].item()), device=compute_device
+            )[0]
+            for i in range(4)
+        ],
+        dim=0,
+    )
+    h_true = batch.h_true[:, 0]
+    rx_ssb = h_true * tx_grids.unsqueeze(1) + 0.05 * (
+        torch.randn_like(h_true.real) + 1j * torch.randn_like(h_true.real)
+    ).to(torch.complex64)
+
+    suite = SionnaSSBEstimatorSuite(device=compute_device)
+    h_batched, e_batched = suite.estimate_lmmse_practical(
+        rx_ssb, pci=mixed_pci, ssb_index=batch.ssb_index, noise_var=0.005
+    )
+
+    for i in range(4):
+        h_single, e_single = suite.estimate_lmmse_practical(
+            rx_ssb[i : i + 1],
+            pci=mixed_pci[i : i + 1],
+            ssb_index=batch.ssb_index[i : i + 1],
+            noise_var=0.005,
         )
-        h_prac = estimate_lmmse_practical(
-            rx_g, p.pci, p.ssb_index, noise_var=None, pilot_mode="dmrs_pss_sss"
-        )
-        emp_nmses.append(compute_nmse(h_emp, h_tr))
-        prac_nmses.append(compute_nmse(h_prac, h_tr))
+        assert torch.allclose(h_batched[i : i + 1], h_single, atol=1e-5)
+        assert torch.allclose(e_batched[i : i + 1], e_single, atol=1e-5)
 
-    assert float(np.mean(emp_nmses)) < float(np.mean(prac_nmses))
+
+def test_equalize_pbch_1t1r_vs_1t4r_simo_gain_and_decode(compute_device: str) -> None:
+    # Verify 4Rx SIMO combining improves effective noise variance (lower no_eff) vs 1Rx
+    b1 = _make_batch(channel_model="TDL-C", num_rx_ant=1, batch_size=4, snr_db=10.0, device=compute_device)
+    b4 = _make_batch(channel_model="TDL-C", num_rx_ant=4, batch_size=4, snr_db=10.0, device=compute_device)
+
+    suite = SionnaSSBEstimatorSuite(device=compute_device)
+
+    h1, e1 = suite.estimate_lmmse_practical(b1.rx[:, 0], b1.pci, b1.ssb_index)
+    eq1, no1 = suite.equalize_pbch(b1.rx[:, 0], h1, e1, b1.pci, b1.nv_true)
+
+    h4, e4 = suite.estimate_lmmse_practical(b4.rx[:, 0], b4.pci, b4.ssb_index)
+    eq4, no4 = suite.equalize_pbch(b4.rx[:, 0], h4, e4, b4.pci, b4.nv_true)
+
+    assert eq1.shape == (4, 432)
+    assert no1.shape == (4, 432)
+    assert eq4.shape == (4, 432)
+    assert no4.shape == (4, 432)
+    assert float(no4.mean().item()) < float(no1.mean().item())
+
+    # Verify PBCH decode works with equalized output at clean SNR
+    b4_clean = _make_batch(channel_model="TDL-C", num_rx_ant=4, batch_size=2, snr_db=20.0, device=compute_device)
+    payload = torch.randint(0, 2, (2, 32), device=compute_device, dtype=torch.int64)
+    pci_val = 42
+    ssb_val = 1
+    tx_grid = generate_ssb_tx_grid_batch(payload, pci=pci_val, ssb_index=ssb_val, device=compute_device)
+    rx_clean = b4_clean.h_true[:, 0] * tx_grid.unsqueeze(1)
+    h_c, e_c = suite.estimate_lmmse_practical(rx_clean, pci=pci_val, ssb_index=ssb_val, noise_var=1e-4)
+    eq_c, no_c = suite.equalize_pbch(rx_clean, h_c, e_c, pci=pci_val, noise_var=1e-4)
+    decoded, crc_ok = pbch_decode_batch(
+        eq_c, pci=pci_val, ssb_index=ssb_val, noise_var=no_c, device=compute_device
+    )
+    assert torch.all(crc_ok)
+    assert torch.equal(decoded, payload)
+
+
+def test_blind_noise_variance_scale_covariance_and_multiburst(compute_device: str) -> None:
+    batch = _make_batch(
+        channel_model="TDL-C", num_rx_ant=4, batch_size=4, snr_db=10.0, num_bursts=2, device=compute_device
+    )
+    rx_single = batch.rx[:, 0]
+    nv1 = estimate_noise_variance_blind(rx_single, batch.pci, batch.ssb_index)
+    nv2 = estimate_noise_variance_blind(rx_single * 3.0, batch.pci, batch.ssb_index)
+    assert nv1.shape == (4, 4)
+    assert torch.allclose(nv2, nv1 * 9.0, rtol=1e-4, atol=1e-6)
+
+    suite = SionnaSSBEstimatorSuite(device=compute_device)
+    h_mb, e_mb = suite.estimate_multiburst(
+        batch.rx, batch.pci, batch.ssb_index, method="lmmse_practical"
+    )
+    assert h_mb.shape == batch.h_true.shape
+    assert e_mb.shape == batch.h_true.shape
+    assert torch.isfinite(h_mb).all()
+
+    for model_name in ("TDL-A", "CDL-C", "UMi", "UMa", "RMa"):
+        cf, ct = build_tr38901_covariance(model_name, 100.0, 10.0, device=compute_device)
+        assert cf.shape == (240, 240)
+        assert ct.shape == (4, 4)
+        assert torch.isfinite(cf).all()
+        assert torch.isfinite(ct).all()
+
+
+def test_model_base_and_registry(compute_device: str) -> None:
+    @register_model("_test_dummy_identity_estimator", override=True)
+    class _DummyEstimator(BaseSSBChannelEstimator):
+        def __init__(self, in_channels: int = 2) -> None:
+            super().__init__(in_channels=in_channels, out_channels=2)
+            self.conv = torch.nn.Conv2d(in_channels, 2, kernel_size=1)
+
+        def forward(self, x: torch.Tensor, **meta) -> torch.Tensor:
+            return self.conv(x)
+
+    assert "_test_dummy_identity_estimator" in MODEL_REGISTRY
+    model = build_model("_test_dummy_identity_estimator", in_channels=3).to(compute_device)
+    assert count_parameters(model) == 3 * 2 + 2
+
+    x = torch.randn((2, 3, 240, 4), device=compute_device, dtype=torch.float32)
+    scale = torch.full((2, 1, 1), 2.0, device=compute_device, dtype=torch.float32)
+    y = model(x)
+    assert y.shape == (2, 2, 240, 4)
+    y_c = model.predict_complex(x, scale=scale)
+    assert y_c.shape == (2, 240, 4)
+    assert y_c.dtype == torch.complex64

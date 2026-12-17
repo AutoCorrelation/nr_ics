@@ -1,1062 +1,1038 @@
-"""Generalized 3GPP TR 38.901 multi-burst SSB channel generator using Sionna 2.2.
+"""GPU-native Sionna 2.2.1 5G NR SSB/PBCH channel generator.
 
-Generates continuous time-evolving frequency-domain SSB channels ``h_true`` of shape
-``[K, 240, 4]`` across ``K`` SSB bursts separated by ``t_ssb_ms`` (e.g., 5/10/20 ms)
-so ``single_ssb`` and ``multi_burst`` experiments share identical channel realizations.
-
-This module is intentionally self-contained and does not depend on ``src.standard``.
-Callers may pass a custom TX SSB grid of shape ``[240, 4]`` (or ``[K, 240, 4]``), or
-rely on the built-in unit-power QPSK/BPSK test grid generator.
+Supports generalized 3GPP TR 38.901 channel models (TDL-A..E, CDL-A..E, UMi,
+UMa, RMa), 1T1R and 1T4R+ antenna configurations, single-SSB and multi-burst
+continuous time evolution, and both ``"ofdm"`` and ``"time"`` channel domains
+entirely on GPU with zero CPU/NumPy round-trips in the forward loop.
 """
 
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass, field
 import json
 import math
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple, Union
 
-import numpy as np
-import sionna.phy
+from sionna.phy import channel as sc
+from sionna.phy import ofdm as so
+from sionna.phy.channel import tr38901
 import torch
-from sionna.phy.channel import cir_to_ofdm_channel, subcarrier_frequencies, tr38901
 
-SPEED_OF_LIGHT_MPS: float = 299_792_458.0
+from src.utils.device import configure_sionna_device
+from src.utils.seed import set_global_seed
 
-SUPPORTED_CHANNEL_MODELS: Tuple[str, ...] = (
-    "TDL-A",
-    "TDL-B",
-    "TDL-C",
-    "TDL-D",
-    "TDL-E",
-    "CDL-A",
-    "CDL-B",
-    "CDL-C",
-    "CDL-D",
-    "CDL-E",
-)
+SSB_NUM_SUBCARRIERS = 240
+SSB_NUM_SYMBOLS = 4
+DEFAULT_REF_DELAY_SPREAD_NS = 100.0
+SUPPORTED_TDL_MODELS = ("TDL-A", "TDL-B", "TDL-C", "TDL-D", "TDL-E")
+SUPPORTED_CDL_MODELS = ("CDL-A", "CDL-B", "CDL-C", "CDL-D", "CDL-E")
+SUPPORTED_SYSTEM_MODELS = ("UMi", "UMa", "RMa")
+SUPPORTED_CHANNEL_MODELS = SUPPORTED_TDL_MODELS + SUPPORTED_CDL_MODELS + SUPPORTED_SYSTEM_MODELS
+SPEED_OF_LIGHT_MPS = 299_792_458.0
 
 
-def doppler_hz_to_speed_mps(
-    doppler_hz: float,
-    carrier_frequency_hz: float = 3.5e9,
-) -> float:
-    """Convert maximum Doppler shift (Hz) to UE speed (m/s)."""
-    if doppler_hz < 0.0:
-        raise ValueError(f"doppler_hz must be non-negative, got {doppler_hz}")
-    if carrier_frequency_hz <= 0.0:
-        raise ValueError(
-            f"carrier_frequency_hz must be positive, got {carrier_frequency_hz}"
-        )
-    return float(doppler_hz) * SPEED_OF_LIGHT_MPS / float(carrier_frequency_hz)
+def _as_float_tuple(value: Any, name: str) -> Tuple[float, float]:
+    if isinstance(value, (int, float)):
+        v = float(value)
+        return (v, v)
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return (float(value[0]), float(value[1]))
+    raise ValueError(f"Expected scalar or 2-element sequence for {name}, got {value!r}")
 
 
-def quantize_doppler_adaptive(doppler_hz: float) -> float:
-    """Quantize Doppler shift into adaptive bins preserving low-speed resolution."""
-    d = float(doppler_hz)
-    if d <= 0.0:
-        return 0.0
-    if d <= 30.0:
-        return float(round(d / 1.0) * 1.0)
-    if d <= 100.0:
-        return float(round(d / 2.0) * 2.0)
-    return float(round(d / 5.0) * 5.0)
-
-
-def _validate_mixture_tiers(
-    raw: Optional[Sequence[Sequence[float]]],
-    name: str,
-    *,
-    strictly_positive_lo: bool = False,
-    non_negative_lo: bool = False,
-) -> Optional[Tuple[Tuple[float, float, float], ...]]:
-    """Validate and normalize mixture strata ``(lo, hi, weight)``."""
-    if raw is None:
-        return None
-    tiers: List[Tuple[float, float, float]] = []
-    weight_sum = 0.0
-    for tier in raw:
-        if len(tier) != 3:
-            raise ValueError(
-                f"Each {name} tier must have length 3 (lo, hi, weight), got {tier}"
-            )
-        lo, hi, weight = float(tier[0]), float(tier[1]), float(tier[2])
-        if strictly_positive_lo and lo <= 0.0:
-            raise ValueError(f"{name} tier lo must be > 0, got {(lo, hi, weight)}")
-        if non_negative_lo and lo < 0.0:
-            raise ValueError(f"{name} tier lo must be >= 0, got {(lo, hi, weight)}")
-        if lo > hi:
-            raise ValueError(f"{name} tier has lo > hi: {(lo, hi, weight)}")
-        if weight <= 0.0:
-            raise ValueError(f"{name} tier weight must be > 0, got {(lo, hi, weight)}")
-        weight_sum += weight
-        tiers.append((lo, hi, weight))
-    if not tiers:
-        raise ValueError(f"{name} must be non-empty when provided.")
-    if not math.isclose(weight_sum, 1.0, abs_tol=1e-6):
-        raise ValueError(f"{name} weights must sum to 1.0, got {weight_sum}")
-    return tuple(tiers)
-
-
-def _sample_mixture(
-    rng: np.random.Generator,
-    mixture: Tuple[Tuple[float, float, float], ...],
-    *,
-    log_uniform: bool = False,
-) -> float:
-    """Sample a scalar from a weighted mixture of uniform or log-uniform tiers."""
-    weights = np.asarray([t[2] for t in mixture], dtype=np.float64)
-    weights = weights / np.sum(weights)
-    tier_idx = int(rng.choice(len(mixture), p=weights))
-    lo, hi, _ = mixture[tier_idx]
-    if log_uniform:
-        return float(math.exp(rng.uniform(math.log(lo), math.log(hi))))
-    return float(rng.uniform(lo, hi))
-
-
-def generate_default_tx_grid(
-    num_subcarriers: int = 240,
-    num_symbols: int = 4,
-    rng: Optional[np.random.Generator] = None,
-) -> np.ndarray:
-    """Generate a self-contained unit-power QPSK/BPSK test SSB grid ``[240, 4]``.
-
-    Symbol 0 uses BPSK (mimicking PSS), symbol 2 uses BPSK/QPSK, and all symbols
-    are normalized to unit average RE power (``mean(|x|^2) == 1.0``).
-    """
-    gen = rng if rng is not None else np.random.default_rng()
-    grid = np.empty((num_subcarriers, num_symbols), dtype=np.complex64)
-
-    # Symbol 0: BPSK (+1 / -1)
-    bpsk_0 = gen.choice(np.array([-1.0, 1.0], dtype=np.float32), size=num_subcarriers)
-    grid[:, 0] = bpsk_0.astype(np.complex64)
-
-    # Remaining symbols: unit-power QPSK ((±1 ± 1j) / sqrt(2))
-    scale = np.float32(1.0 / math.sqrt(2.0))
-    for sym_idx in range(1, num_symbols):
-        re = gen.choice(np.array([-1.0, 1.0], dtype=np.float32), size=num_subcarriers)
-        im = gen.choice(np.array([-1.0, 1.0], dtype=np.float32), size=num_subcarriers)
-        grid[:, sym_idx] = (re + 1j * im) * scale
-
-    return grid
+def _as_int_tuple(value: Any, name: str) -> Tuple[int, int]:
+    if isinstance(value, int):
+        return (int(value), int(value))
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return (int(value[0]), int(value[1]))
+    raise ValueError(f"Expected int or 2-element sequence for {name}, got {value!r}")
 
 
 @dataclass
 class ChannelConfig:
-    """Configuration for generalized 3GPP TR 38.901 multi-burst SSB channels."""
+    """Configuration for GPU-native Sionna 5G NR SSB channel generation."""
 
     carrier_frequency_hz: float = 3.5e9
     subcarrier_spacing_hz: float = 30e3
-    num_ssb_subcarriers: int = 240
-    num_ssb_symbols: int = 4
-    symbols_per_ms: float = 28.0
-    num_bursts: int = 2
-    t_ssb_ms: float = 20.0
-    models: Tuple[str, ...] = SUPPORTED_CHANNEL_MODELS
-    snr_db_range: Tuple[float, float] = (-15.0, 25.0)
-    delay_spread_ns_range: Tuple[float, float] = (30.0, 1000.0)
-    delay_spread_mixture_ns: Optional[Tuple[Tuple[float, float, float], ...]] = None
-    doppler_hz_range: Tuple[float, float] = (0.0, 100.0)
-    doppler_strata_hz: Optional[Tuple[Tuple[float, float], ...]] = None
-    doppler_mixture_hz: Optional[Tuple[Tuple[float, float, float], ...]] = None
-    snr_mixture_db: Optional[Tuple[Tuple[float, float, float], ...]] = None
-    pci_range: Tuple[int, int] = (0, 1007)
-    ssb_index_range: Tuple[int, int] = (0, 7)
-    normalize_channel: bool = True
-    rf_impairments: bool = False
-    sto_ns_range: Tuple[float, float] = (-200.0, 200.0)
-    cfo_hz_range: Tuple[float, float] = (-300.0, 300.0)
-    rx_gain_db_range: Tuple[float, float] = (-6.0, 6.0)
-    adc_clipping_enabled: bool = True
-    adc_clip_sigma: float = 4.0
-    residual_cfo_hz_range: Optional[Tuple[float, float]] = None
-    residual_sto_samples_range: Optional[Tuple[float, float]] = None
     n_fft: int = 1024
-    device: str = "cpu"
+    n_cp: int = 72
+    sampling_frequency_hz: float = 30.72e6
+
+    num_tx_ant: int = 1
+    num_rx_ant: int = 1
+    ut_polarization: str = "single"
+    ut_polarization_type: str = "V"
+    ut_antenna_pattern: str = "omni"
+    bs_polarization: str = "single"
+    bs_polarization_type: str = "V"
+    bs_antenna_pattern: str = "38.901"
+
+    num_bursts: int = 1
+    t_ssb_ms: float = 20.0
+    symbols_per_ms: float = 0.0
+
+    domain: str = "ofdm"
+    channel_models: Tuple[str, ...] = ("TDL-A", "TDL-B", "TDL-C", "TDL-D", "TDL-E")
+    stratified_models: bool = True
+
+    snr_db_range: Tuple[float, float] = (-10.0, 20.0)
+    snr_mixture_db: Optional[Any] = None
+
+    delay_spread_ns_range: Tuple[float, float] = (10.0, 1000.0)
+    delay_spread_sampling: str = "log_uniform"
+    delay_spread_mixture_ns: Optional[Any] = None
+
+    ue_speed_kmh_range: Tuple[float, float] = (0.0, 120.0)
+    ue_speed_mixture_kmh: Optional[Any] = None
+    doppler_hz_range: Optional[Tuple[float, float]] = None
+    doppler_mixture_hz: Optional[Any] = None
+
+    cfo_hz_range: Tuple[float, float] = (0.0, 0.0)
+    cfo_ppm_range: Optional[Tuple[float, float]] = None
+    sto_samples_range: Tuple[float, float] = (0.0, 0.0)
+    positive_late_fft_window: bool = True
+
+    rx_gain_db_range: Tuple[float, float] = (0.0, 0.0)
+    adc_clip_sigma: Optional[float] = None
+
+    maximum_delay_spread_s: float = 3e-6
+    o2i_model: str = "low"
+    enable_pathloss: bool = False
+    enable_shadow_fading: bool = False
+    speed_bin_mps: float = 1.0
+
+    pci_range: Tuple[int, int] = (0, 1007)
+    num_ssb_indices: int = 8
     seed: int = 42
+    device: str = "auto"
 
     def __post_init__(self) -> None:
-        self.models = tuple(self.models)
-        if not self.models:
-            raise ValueError("models must contain at least one TDL/CDL model name.")
-        invalid = [m for m in self.models if m not in SUPPORTED_CHANNEL_MODELS]
-        if invalid:
-            raise ValueError(
-                f"Unsupported channel models: {invalid}. "
-                f"Supported: {SUPPORTED_CHANNEL_MODELS}"
-            )
+        self.domain = str(self.domain).lower()
+        if self.domain not in ("ofdm", "time"):
+            raise ValueError(f"Unsupported domain {self.domain!r}; expected 'ofdm' or 'time'.")
+        if self.num_tx_ant < 1 or self.num_rx_ant < 1:
+            raise ValueError("num_tx_ant and num_rx_ant must be >= 1.")
         if self.num_bursts < 1:
-            raise ValueError(f"num_bursts must be >= 1, got {self.num_bursts}")
-        if self.t_ssb_ms <= 0.0:
-            raise ValueError(f"t_ssb_ms must be > 0, got {self.t_ssb_ms}")
-        if self.num_ssb_subcarriers != 240 or self.num_ssb_symbols != 4:
-            raise ValueError(
-                "3GPP SSB grid dimensions must be 240 subcarriers x 4 symbols; "
-                f"got ({self.num_ssb_subcarriers}, {self.num_ssb_symbols})."
-            )
-        if self.snr_db_range[0] > self.snr_db_range[1]:
-            raise ValueError(f"Invalid snr_db_range: {self.snr_db_range}")
-        if (
-            self.delay_spread_ns_range[0] <= 0.0
-            or self.delay_spread_ns_range[0] > self.delay_spread_ns_range[1]
-        ):
-            raise ValueError(
-                f"Invalid delay_spread_ns_range: {self.delay_spread_ns_range}"
-            )
-        if (
-            self.doppler_hz_range[0] < 0.0
-            or self.doppler_hz_range[0] > self.doppler_hz_range[1]
-        ):
-            raise ValueError(f"Invalid doppler_hz_range: {self.doppler_hz_range}")
-        if (
-            self.pci_range[0] < 0
-            or self.pci_range[1] > 1007
-            or self.pci_range[0] > self.pci_range[1]
-        ):
-            raise ValueError(f"Invalid pci_range (must be within 0..1007): {self.pci_range}")
-        if (
-            self.ssb_index_range[0] < 0
-            or self.ssb_index_range[1] > 7
-            or self.ssb_index_range[0] > self.ssb_index_range[1]
-        ):
-            raise ValueError(
-                f"Invalid ssb_index_range (must be within 0..7): {self.ssb_index_range}"
-            )
-        if self.adc_clip_sigma <= 0.0:
-            raise ValueError(f"adc_clip_sigma must be > 0, got {self.adc_clip_sigma}")
+            raise ValueError("num_bursts must be >= 1.")
+        if self.n_fft < SSB_NUM_SUBCARRIERS:
+            raise ValueError(f"n_fft ({self.n_fft}) must be >= {SSB_NUM_SUBCARRIERS}.")
 
-        self.snr_db_range = (float(self.snr_db_range[0]), float(self.snr_db_range[1]))
-        self.delay_spread_ns_range = (
-            float(self.delay_spread_ns_range[0]),
-            float(self.delay_spread_ns_range[1]),
-        )
-        self.doppler_hz_range = (
-            float(self.doppler_hz_range[0]),
-            float(self.doppler_hz_range[1]),
-        )
-        if self.doppler_strata_hz is not None:
-            strata_norm: List[Tuple[float, float]] = []
-            for stratum in self.doppler_strata_hz:
-                if len(stratum) != 2:
-                    raise ValueError(
-                        f"Each doppler stratum must have length 2, got {stratum}"
-                    )
-                lo, hi = float(stratum[0]), float(stratum[1])
-                if lo < 0.0 or lo > hi:
-                    raise ValueError(f"Invalid doppler stratum: {(lo, hi)}")
-                strata_norm.append((lo, hi))
-            if not strata_norm:
-                raise ValueError("doppler_strata_hz must be non-empty when provided.")
-            self.doppler_strata_hz = tuple(strata_norm)
-        self.pci_range = (int(self.pci_range[0]), int(self.pci_range[1]))
-        self.ssb_index_range = (
-            int(self.ssb_index_range[0]),
-            int(self.ssb_index_range[1]),
-        )
-        self.sto_ns_range = (float(self.sto_ns_range[0]), float(self.sto_ns_range[1]))
-        self.cfo_hz_range = (float(self.cfo_hz_range[0]), float(self.cfo_hz_range[1]))
-        self.rx_gain_db_range = (
-            float(self.rx_gain_db_range[0]),
-            float(self.rx_gain_db_range[1]),
-        )
-        self.delay_spread_mixture_ns = _validate_mixture_tiers(
-            self.delay_spread_mixture_ns,
-            "delay_spread_mixture_ns",
-            strictly_positive_lo=True,
-        )
-        self.doppler_mixture_hz = _validate_mixture_tiers(
-            self.doppler_mixture_hz,
-            "doppler_mixture_hz",
-            non_negative_lo=True,
-        )
-        self.snr_mixture_db = _validate_mixture_tiers(
-            self.snr_mixture_db,
-            "snr_mixture_db",
-        )
-        if self.residual_cfo_hz_range is not None:
-            if len(self.residual_cfo_hz_range) != 2 or self.residual_cfo_hz_range[0] > self.residual_cfo_hz_range[1]:
-                raise ValueError(
-                    f"Invalid residual_cfo_hz_range: {self.residual_cfo_hz_range}"
-                )
-            self.residual_cfo_hz_range = (
-                float(self.residual_cfo_hz_range[0]),
-                float(self.residual_cfo_hz_range[1]),
-            )
-        if self.residual_sto_samples_range is not None:
-            if len(self.residual_sto_samples_range) != 2 or self.residual_sto_samples_range[0] > self.residual_sto_samples_range[1]:
-                raise ValueError(
-                    f"Invalid residual_sto_samples_range: {self.residual_sto_samples_range}"
-                )
-            self.residual_sto_samples_range = (
-                float(self.residual_sto_samples_range[0]),
-                float(self.residual_sto_samples_range[1]),
-            )
-        self.n_fft = int(self.n_fft)
-        if self.n_fft < self.num_ssb_subcarriers:
-            raise ValueError(
-                f"n_fft must be >= {self.num_ssb_subcarriers}, got {self.n_fft}"
-            )
+        models = tuple(str(m) for m in self.channel_models)
+        if not models:
+            raise ValueError("channel_models must be non-empty.")
+        for m in models:
+            if m not in SUPPORTED_CHANNEL_MODELS:
+                raise ValueError(f"Unsupported channel model {m!r}. Supported: {SUPPORTED_CHANNEL_MODELS}")
+        self.channel_models = models
+
+        self.snr_db_range = _as_float_tuple(self.snr_db_range, "snr_db_range")
+        self.delay_spread_ns_range = _as_float_tuple(self.delay_spread_ns_range, "delay_spread_ns_range")
+        self.ue_speed_kmh_range = _as_float_tuple(self.ue_speed_kmh_range, "ue_speed_kmh_range")
+        if self.doppler_hz_range is not None:
+            self.doppler_hz_range = _as_float_tuple(self.doppler_hz_range, "doppler_hz_range")
+        self.cfo_hz_range = _as_float_tuple(self.cfo_hz_range, "cfo_hz_range")
+        if self.cfo_ppm_range is not None:
+            self.cfo_ppm_range = _as_float_tuple(self.cfo_ppm_range, "cfo_ppm_range")
+        self.sto_samples_range = _as_float_tuple(self.sto_samples_range, "sto_samples_range")
+        self.rx_gain_db_range = _as_float_tuple(self.rx_gain_db_range, "rx_gain_db_range")
+        self.pci_range = _as_int_tuple(self.pci_range, "pci_range")
+
+        if self.symbols_per_ms <= 0.0:
+            sym_dur_ms = 1000.0 * (self.n_fft + self.n_cp) / self.sampling_frequency_hz
+            self.symbols_per_ms = 1.0 / sym_dur_ms
+
+    @property
+    def symbol_duration_s(self) -> float:
+        return float(self.n_fft + self.n_cp) / float(self.sampling_frequency_hz)
+
+    @property
+    def symbol_rate_hz(self) -> float:
+        return 1.0 / self.symbol_duration_s
+
+    @property
+    def burst_stride_symbols(self) -> int:
+        if self.num_bursts <= 1:
+            return SSB_NUM_SYMBOLS
+        stride = int(round(self.t_ssb_ms * self.symbols_per_ms))
+        return max(SSB_NUM_SYMBOLS, stride)
+
+    def to_dict(self) -> Dict[str, Any]:
+        data = asdict(self)
+        data["channel_models"] = list(self.channel_models)
+        return data
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "ChannelConfig":
-        """Build a ``ChannelConfig`` from either nested JSON config or flat dict."""
-        multi_burst = data.get("multi_burst", {})
-        channel = data.get("channel", {})
-        rf_raw = data.get("rf_impairments", False)
-
-        if isinstance(rf_raw, Mapping):
-            rf_enabled = bool(rf_raw.get("enabled", False))
-            sto_ns_range = tuple(rf_raw.get("sto_ns_range", (-200.0, 200.0)))
-            cfo_hz_range = tuple(rf_raw.get("cfo_hz_range", (-300.0, 300.0)))
-            rx_gain_db_range = tuple(rf_raw.get("rx_gain_db_range", (-6.0, 6.0)))
-            adc_clipping_enabled = bool(rf_raw.get("adc_clipping_enabled", True))
-            adc_clip_sigma = float(rf_raw.get("adc_clip_sigma", 4.0))
-        else:
-            rf_enabled = bool(rf_raw)
-            sto_ns_range = tuple(data.get("sto_ns_range", (-200.0, 200.0)))
-            cfo_hz_range = tuple(data.get("cfo_hz_range", (-300.0, 300.0)))
-            rx_gain_db_range = tuple(data.get("rx_gain_db_range", (-6.0, 6.0)))
-            adc_clipping_enabled = bool(data.get("adc_clipping_enabled", True))
-            adc_clip_sigma = float(data.get("adc_clip_sigma", 4.0))
-
-        raw_strata = channel.get(
-            "doppler_strata_hz", data.get("doppler_strata_hz", None)
-        )
-        doppler_strata_hz = (
-            tuple((float(s[0]), float(s[1])) for s in raw_strata)
-            if raw_strata is not None
-            else None
-        )
-        raw_ds_mix = channel.get(
-            "delay_spread_mixture_ns", data.get("delay_spread_mixture_ns", None)
-        )
-        delay_spread_mixture_ns = (
-            tuple((float(s[0]), float(s[1]), float(s[2])) for s in raw_ds_mix)
-            if raw_ds_mix is not None
-            else None
-        )
-        raw_dop_mix = channel.get(
-            "doppler_mixture_hz", data.get("doppler_mixture_hz", None)
-        )
-        doppler_mixture_hz = (
-            tuple((float(s[0]), float(s[1]), float(s[2])) for s in raw_dop_mix)
-            if raw_dop_mix is not None
-            else None
-        )
-        raw_snr_mix = channel.get(
-            "snr_mixture_db", data.get("snr_mixture_db", None)
-        )
-        snr_mixture_db = (
-            tuple((float(s[0]), float(s[1]), float(s[2])) for s in raw_snr_mix)
-            if raw_snr_mix is not None
-            else None
-        )
-        residual_rf = data.get("residual_rf", {})
-        if not isinstance(residual_rf, Mapping):
-            residual_rf = {}
-        raw_res_cfo = residual_rf.get(
-            "cfo_hz_range", data.get("residual_cfo_hz_range", None)
-        )
-        residual_cfo_hz_range = (
-            (float(raw_res_cfo[0]), float(raw_res_cfo[1]))
-            if raw_res_cfo is not None
-            else None
-        )
-        raw_res_sto = residual_rf.get(
-            "sto_samples_range", data.get("residual_sto_samples_range", None)
-        )
-        residual_sto_samples_range = (
-            (float(raw_res_sto[0]), float(raw_res_sto[1]))
-            if raw_res_sto is not None
-            else None
-        )
-        n_fft = int(residual_rf.get("n_fft", data.get("n_fft", 1024)))
-
-        return cls(
-            carrier_frequency_hz=float(data.get("carrier_frequency_hz", 3.5e9)),
-            subcarrier_spacing_hz=float(data.get("subcarrier_spacing_hz", 30e3)),
-            num_ssb_subcarriers=int(data.get("num_ssb_subcarriers", 240)),
-            num_ssb_symbols=int(data.get("num_ssb_symbols", 4)),
-            symbols_per_ms=float(data.get("symbols_per_ms", 28.0)),
-            num_bursts=int(
-                multi_burst.get("num_bursts", data.get("num_bursts", 2))
-            ),
-            t_ssb_ms=float(
-                multi_burst.get("t_ssb_ms", data.get("t_ssb_ms", 20.0))
-            ),
-            models=tuple(
-                channel.get("models", data.get("models", SUPPORTED_CHANNEL_MODELS))
-            ),
-            snr_db_range=tuple(
-                channel.get("snr_db_range", data.get("snr_db_range", (-15.0, 25.0)))
-            ),
-            delay_spread_ns_range=tuple(
-                channel.get(
-                    "delay_spread_ns_range",
-                    data.get("delay_spread_ns_range", (30.0, 1000.0)),
-                )
-            ),
-            delay_spread_mixture_ns=delay_spread_mixture_ns,
-            doppler_hz_range=tuple(
-                channel.get(
-                    "doppler_hz_range", data.get("doppler_hz_range", (0.0, 100.0))
-                )
-            ),
-            doppler_strata_hz=doppler_strata_hz,
-            doppler_mixture_hz=doppler_mixture_hz,
-            snr_mixture_db=snr_mixture_db,
-            pci_range=tuple(
-                channel.get("pci_range", data.get("pci_range", (0, 1007)))
-            ),
-            ssb_index_range=tuple(
-                channel.get("ssb_index_range", data.get("ssb_index_range", (0, 7)))
-            ),
-            normalize_channel=bool(
-                channel.get("normalize_channel", data.get("normalize_channel", True))
-            ),
-            rf_impairments=rf_enabled,
-            sto_ns_range=sto_ns_range,
-            cfo_hz_range=cfo_hz_range,
-            rx_gain_db_range=rx_gain_db_range,
-            adc_clipping_enabled=adc_clipping_enabled,
-            adc_clip_sigma=adc_clip_sigma,
-            residual_cfo_hz_range=residual_cfo_hz_range,
-            residual_sto_samples_range=residual_sto_samples_range,
-            n_fft=n_fft,
-            device=str(channel.get("device", data.get("device", "cpu"))),
-            seed=int(data.get("seed", 42)),
-        )
+    def from_dict(cls, cfg: Mapping[str, Any]) -> "ChannelConfig":
+        # Allow nested {"channel": {...}} or flat config dictionaries
+        raw = cfg.get("channel", cfg) if isinstance(cfg, Mapping) else {}
+        if not isinstance(raw, Mapping):
+            raise ValueError("Channel configuration must be a mapping.")
+        valid_fields = {f.name for f in cls.__dataclass_fields__.values()}
+        filtered = {k: v for k, v in raw.items() if k in valid_fields}
+        return cls(**filtered)
 
     @classmethod
     def from_json(cls, path: Union[str, Path]) -> "ChannelConfig":
-        """Load ``ChannelConfig`` from a JSON file."""
-        with Path(path).open("r", encoding="utf-8") as fh:
+        p = Path(path)
+        with p.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
         return cls.from_dict(data)
 
 
-@dataclass(frozen=True)
-class RealizationParams:
-    """Sampled physical and RF parameters for a single channel realization."""
-
-    realization_id: int
-    channel_model: str
-    snr_db: float
-    delay_spread_ns: float
-    doppler_hz: float
-    ue_speed_mps: float
-    pci: int
-    ssb_index: int
-    sto_ns: float = 0.0
-    cfo_hz: float = 0.0
-    rx_gain_db: float = 0.0
-    sto_samples: float = 0.0
-
-
 @dataclass
-class RealizationSample:
-    """Generated multi-burst SSB realization containing RX, true channel, and metadata."""
+class SSBChannelBatch:
+    """GPU tensor container for a batch of 5G NR SSB channel realizations."""
 
-    rx: np.ndarray  # complex64, [K, 240, 4]
-    h_true: np.ndarray  # complex64, [K, 240, 4]
-    tx_grid: np.ndarray  # complex64, [240, 4] or [K, 240, 4]
-    nv_true: float
-    params: RealizationParams
+    rx: torch.Tensor
+    h_true: torch.Tensor
+    tx_grid: torch.Tensor
+    nv_true: torch.Tensor
+    pci: torch.Tensor
+    ssb_index: torch.Tensor
+    realization_id: torch.Tensor
+    snr_db: torch.Tensor
+    delay_spread_ns: torch.Tensor
+    doppler_hz: torch.Tensor
+    ue_speed_mps: torch.Tensor
+    cfo_hz: torch.Tensor
+    sto_samples: torch.Tensor
+    channel_model: Tuple[str, ...]
+    meta: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def batch_size(self) -> int:
+        return int(self.rx.shape[0])
+
+    @property
+    def num_bursts(self) -> int:
+        return int(self.rx.shape[1])
+
+    @property
+    def num_rx_ant(self) -> int:
+        return int(self.rx.shape[2])
+
+    @property
+    def device(self) -> torch.device:
+        return self.rx.device
+
+    def to(self, device: Union[str, torch.device]) -> "SSBChannelBatch":
+        target = torch.device(device)
+        return SSBChannelBatch(
+            rx=self.rx.to(target),
+            h_true=self.h_true.to(target),
+            tx_grid=self.tx_grid.to(target),
+            nv_true=self.nv_true.to(target),
+            pci=self.pci.to(target),
+            ssb_index=self.ssb_index.to(target),
+            realization_id=self.realization_id.to(target),
+            snr_db=self.snr_db.to(target),
+            delay_spread_ns=self.delay_spread_ns.to(target),
+            doppler_hz=self.doppler_hz.to(target),
+            ue_speed_mps=self.ue_speed_mps.to(target),
+            cfo_hz=self.cfo_hz.to(target),
+            sto_samples=self.sto_samples.to(target),
+            channel_model=self.channel_model,
+            meta=dict(self.meta),
+        )
+
+
+RealizationBatch = SSBChannelBatch
+
+
+def generate_default_tx_grid_batch(
+    batch_size: int,
+    num_bursts: int,
+    pci: torch.Tensor,
+    ssb_index: torch.Tensor,
+    *,
+    device: torch.device,
+    generator: Optional[torch.Generator] = None,
+) -> torch.Tensor:
+    """Fallback GPU SSB-like QPSK/BPSK TX grid with unit average active-RE power.
+
+    Produces shape ``[B, K, 240, 4]`` (``torch.complex64``) with realistic SSB
+    guard bands on symbol 0 (PSS) and symbol 2 (SSS).
+    """
+    del pci, ssb_index
+    inv_sqrt2 = 1.0 / math.sqrt(2.0)
+    re = torch.randint(0, 2, (batch_size, num_bursts, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), device=device, generator=generator)
+    im = torch.randint(0, 2, (batch_size, num_bursts, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), device=device, generator=generator)
+    grid = torch.complex(re.float() * 2.0 - 1.0, im.float() * 2.0 - 1.0) * inv_sqrt2
+
+    # PSS (sym 0) and SSS (sym 2) occupy center 127 SCs [56:183] with guard bands
+    guard_mask = torch.ones((1, 1, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=torch.bool, device=device)
+    guard_mask[:, :, :56, 0] = False
+    guard_mask[:, :, 183:, 0] = False
+    guard_mask[:, :, :56, 2] = False
+    guard_mask[:, :, 183:, 2] = False
+    guard_mask[:, :, :48, 2] = True
+    guard_mask[:, :, 192:, 2] = True
+    return torch.where(guard_mask, grid, torch.zeros_like(grid)).to(torch.complex64)
+
+
+def _parse_mixture(spec: Any, device: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Parse mixture spec (list of dicts or dict of values/weights) into GPU tensors."""
+    if isinstance(spec, Mapping) and "values" in spec:
+        values = [float(v) for v in spec["values"]]
+        weights = [float(w) for w in spec.get("weights", [1.0] * len(values))]
+    elif isinstance(spec, Sequence) and not isinstance(spec, (str, bytes)):
+        values = []
+        weights = []
+        for item in spec:
+            if isinstance(item, Mapping):
+                values.append(float(item["value"]))
+                weights.append(float(item.get("weight", 1.0)))
+            elif isinstance(item, (list, tuple)) and len(item) == 2:
+                values.append(float(item[0]))
+                weights.append(float(item[1]))
+            else:
+                values.append(float(item))
+                weights.append(1.0)
+    else:
+        raise ValueError(f"Unsupported mixture specification: {spec!r}")
+
+    if not values:
+        raise ValueError("Mixture values cannot be empty.")
+    val_t = torch.tensor(values, dtype=torch.float32, device=device)
+    w_t = torch.tensor(weights, dtype=torch.float32, device=device).clamp_min(0.0)
+    if float(w_t.sum().item()) <= 0.0:
+        w_t = torch.ones_like(w_t)
+    w_t = w_t / w_t.sum()
+    return val_t, w_t
+
+
+def _sample_from_mixture(
+    spec: Any,
+    batch_size: int,
+    device: torch.device,
+    generator: torch.Generator,
+) -> torch.Tensor:
+    values, probs = _parse_mixture(spec, device)
+    idx = torch.multinomial(probs, num_samples=batch_size, replacement=True, generator=generator)
+    return values[idx]
+
+
+def _sample_uniform(
+    bounds: Tuple[float, float],
+    batch_size: int,
+    device: torch.device,
+    generator: torch.Generator,
+) -> torch.Tensor:
+    lo, hi = float(bounds[0]), float(bounds[1])
+    if hi <= lo:
+        return torch.full((batch_size,), lo, dtype=torch.float32, device=device)
+    u = torch.rand((batch_size,), dtype=torch.float32, device=device, generator=generator)
+    return lo + (hi - lo) * u
+
+
+def _sample_log_uniform(
+    bounds: Tuple[float, float],
+    batch_size: int,
+    device: torch.device,
+    generator: torch.Generator,
+) -> torch.Tensor:
+    lo, hi = max(1e-3, float(bounds[0])), max(1e-3, float(bounds[1]))
+    if hi <= lo:
+        return torch.full((batch_size,), lo, dtype=torch.float32, device=device)
+    log_lo = math.log(lo)
+    log_hi = math.log(hi)
+    u = torch.rand((batch_size,), dtype=torch.float32, device=device, generator=generator)
+    return torch.exp(log_lo + (log_hi - log_lo) * u)
+
+
+def _compute_empirical_rms_ds_ns(a: torch.Tensor, tau: torch.Tensor) -> torch.Tensor:
+    """Compute per-batch empirical RMS delay spread [ns] from Sionna (a, tau) on GPU."""
+    # a: [B, 1, RxAnt, 1, 1, P, T], tau: [B, 1, 1, P]
+    power = a.abs().square().mean(dim=(1, 2, 3, 4, 6)).clamp_min(0.0)  # [B, P]
+    delays = tau[:, 0, 0, :]  # [B, P]
+    p_sum = power.sum(dim=-1, keepdim=True).clamp_min(1e-18)
+    w = power / p_sum
+    mean_tau = (w * delays).sum(dim=-1, keepdim=True)
+    var_tau = (w * (delays - mean_tau).square()).sum(dim=-1)
+    return torch.sqrt(var_tau.clamp_min(0.0)) * 1e9
+
+
+def _fast_cir_to_time_channel(
+    bandwidth: float,
+    a: torch.Tensor,
+    tau: torch.Tensor,
+    l_min: int,
+    l_max: int,
+    normalize: bool = True,
+) -> torch.Tensor:
+    """Memory-efficient exact GPU equivalent of Sionna's ``cir_to_time_channel``.
+
+    Avoids materializing the 8D ``[B, 1, RxAnt, 1, TxAnt, P, T, L_tot]``
+    broadcast tensor by contracting paths via ``torch.einsum``.
+    """
+    # a: [B, 1, RxAnt, 1, TxAnt, P, T], tau: [B, 1, 1, P]
+    l_tot = l_max - l_min + 1
+    l_vec = torch.arange(l_min, l_max + 1, dtype=tau.dtype, device=tau.device)
+    # [B, P, L_tot]
+    g = torch.sinc(l_vec.view(1, 1, l_tot) - tau[:, 0, 0, :].unsqueeze(-1) * float(bandwidth))
+    g_c = torch.complex(g, torch.zeros_like(g)).to(a.dtype)
+
+    bs, _, n_rx, _, n_tx, n_paths, n_t = a.shape
+    a_flat = a[:, 0, :, 0, :, :, :].reshape(bs, n_rx * n_tx, n_paths, n_t)
+    hm_flat = torch.einsum("bapt,bpl->batl", a_flat, g_c)
+    hm = hm_flat.reshape(bs, 1, n_rx, 1, n_tx, n_t, l_tot)
+
+    if normalize:
+        c = hm.abs().square().sum(dim=6, keepdim=True).mean(dim=(2, 4, 5), keepdim=True)
+        c_sqrt = torch.complex(c.sqrt(), torch.zeros_like(c))
+        hm = torch.where(c_sqrt.abs() > 0, hm / c_sqrt, hm)
+    return hm
 
 
 class SionnaSSBChannelGenerator:
-    """Generalized 3GPP TDL/CDL multi-burst SSB channel generator using Sionna 2.2."""
+    """100% GPU-native Sionna 2.2.1 channel generator for 5G NR SSB/PBCH."""
 
-    def __init__(
-        self,
-        config: Optional[ChannelConfig] = None,
-        seed: Optional[int] = None,
-    ) -> None:
-        self.config = config if config is not None else ChannelConfig()
-        self.seed = self.config.seed if seed is None else int(seed)
-        self.rng = np.random.default_rng(self.seed)
+    def __init__(self, config: Optional[ChannelConfig] = None) -> None:
+        self.config = config or ChannelConfig()
+        self.device_str = configure_sionna_device(self.config.device, precision="single")
+        self.device = torch.device(self.device_str)
+        self.base_seed = int(self.config.seed)
+        self._call_counter = 0
 
-        # Resolve device string for Sionna 2.2 (expects "cuda:0", not bare "cuda")
-        raw_dev = str(self.config.device).strip().lower()
-        if raw_dev == "auto":
-            self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        elif raw_dev == "cuda":
-            self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
-        else:
-            self.device = self.config.device
+        cfg = self.config
+        self._ssb_sc_start = (cfg.n_fft - SSB_NUM_SUBCARRIERS) // 2
+        self._ssb_sc_end = self._ssb_sc_start + SSB_NUM_SUBCARRIERS
 
-        # Seed Sionna and torch RNGs for reproducible Sionna 2.2 channel realizations
-        sionna.phy.config.seed = self.seed
-        torch.manual_seed(self.seed)
-        if torch.cuda.is_available() and self.device.startswith("cuda"):
-            torch.cuda.manual_seed_all(self.seed)
+        all_freqs = sc.subcarrier_frequencies(cfg.n_fft, cfg.subcarrier_spacing_hz, device=self.device_str)
+        self._ssb_freqs = all_freqs[self._ssb_sc_start : self._ssb_sc_end]
 
-        self._freqs = subcarrier_frequencies(
-            self.config.num_ssb_subcarriers,
-            self.config.subcarrier_spacing_hz,
+        # Centered subcarrier indices [-120 .. 119] for STO phase slope
+        self._k_ssb_rel = torch.arange(
+            -SSB_NUM_SUBCARRIERS // 2,
+            SSB_NUM_SUBCARRIERS // 2,
+            dtype=torch.float32,
             device=self.device,
         )
-        # SISO 1x1 antenna arrays for CDL downlink
-        self._ut_array = tr38901.PanelArray(
-            num_rows_per_panel=1,
-            num_cols_per_panel=1,
-            polarization="single",
-            polarization_type="V",
-            antenna_pattern="omni",
-            carrier_frequency=self.config.carrier_frequency_hz,
-            device=self.device,
-        )
+
+        # Antenna arrays for CDL / UMi / UMa / RMa
         self._bs_array = tr38901.PanelArray(
             num_rows_per_panel=1,
-            num_cols_per_panel=1,
-            polarization="single",
-            polarization_type="V",
-            antenna_pattern="38.901",
-            carrier_frequency=self.config.carrier_frequency_hz,
-            device=self.device,
+            num_cols_per_panel=cfg.num_tx_ant,
+            polarization=cfg.bs_polarization,
+            polarization_type=cfg.bs_polarization_type,
+            antenna_pattern=cfg.bs_antenna_pattern,
+            carrier_frequency=cfg.carrier_frequency_hz,
+            device=self.device_str,
+        )
+        self._ut_array = tr38901.PanelArray(
+            num_rows_per_panel=1,
+            num_cols_per_panel=cfg.num_rx_ant,
+            polarization=cfg.ut_polarization,
+            polarization_type=cfg.ut_polarization_type,
+            antenna_pattern=cfg.ut_antenna_pattern,
+            carrier_frequency=cfg.carrier_frequency_hz,
+            device=self.device_str,
         )
 
-        self._burst_symbol_indices, self._total_time_steps = (
-            self._compute_burst_symbol_indices()
+        self._awgn = sc.AWGN(device=self.device_str)
+        self._l_min, self._l_max = sc.time_lag_discrete_time_channel(
+            cfg.sampling_frequency_hz,
+            maximum_delay_spread=cfg.maximum_delay_spread_s,
         )
-        self._burst_symbol_indices_tensor = torch.as_tensor(
-            self._burst_symbol_indices, dtype=torch.long, device=self.device
+        self._l_tot = self._l_max - self._l_min + 1
+        self._td_syms_per_burst = SSB_NUM_SYMBOLS + 2  # 6 symbols: l=-1, 0, 1, 2, 3, 4
+        self._td_num_samples = self._td_syms_per_burst * (cfg.n_fft + cfg.n_cp)
+        self._ofdm_mod = so.OFDMModulator(cyclic_prefix_length=cfg.n_cp, device=self.device_str)
+        self._apply_td = sc.ApplyTimeChannel(
+            num_time_samples=self._td_num_samples,
+            l_tot=self._l_tot,
+            device=self.device_str,
+        )
+        self._rg_6sym = so.ResourceGrid(
+            num_ofdm_symbols=self._td_syms_per_burst,
+            fft_size=cfg.n_fft,
+            subcarrier_spacing=cfg.subcarrier_spacing_hz,
+            cyclic_prefix_length=cfg.n_cp,
+            num_tx=1,
+            num_streams_per_tx=1,
+            device=self.device_str,
         )
 
-    def _compute_burst_symbol_indices(self) -> Tuple[np.ndarray, int]:
-        """Return continuous OFDM symbol indices for K bursts and total time steps."""
+        self._model_cache: Dict[Tuple[str, float], Any] = {}
+
+    def _get_or_create_channel(self, model_name: str, speed_mps: float) -> Any:
         cfg = self.config
-        stride_sym = int(round(cfg.t_ssb_ms * cfg.symbols_per_ms))
-        if stride_sym < cfg.num_ssb_symbols:
-            raise ValueError(
-                f"Burst stride ({stride_sym} symbols) must be >= {cfg.num_ssb_symbols}."
-            )
-        indices: List[int] = []
-        for burst_idx in range(cfg.num_bursts):
-            start = burst_idx * stride_sym
-            indices.extend(range(start, start + cfg.num_ssb_symbols))
-        total_steps = (cfg.num_bursts - 1) * stride_sym + cfg.num_ssb_symbols
-        return np.asarray(indices, dtype=np.int64), int(total_steps)
+        speed_bin = round(float(speed_mps) / max(cfg.speed_bin_mps, 1e-3)) * max(cfg.speed_bin_mps, 1e-3)
+        key = (model_name, speed_bin)
+        if key in self._model_cache:
+            return self._model_cache[key]
 
-    @property
-    def burst_symbol_indices(self) -> np.ndarray:
-        """1D array of length ``K * 4`` giving OFDM symbol index for each SSB symbol."""
-        return self._burst_symbol_indices.copy()
-
-    def sample_params(
-        self,
-        realization_id: int,
-        channel_model_override: Optional[str] = None,
-    ) -> RealizationParams:
-        """Sample a generalized set of physical and optional RF parameters."""
-        cfg = self.config
-        if channel_model_override is not None:
-            if channel_model_override not in SUPPORTED_CHANNEL_MODELS:
-                raise ValueError(
-                    f"Unsupported channel_model_override {channel_model_override!r}"
-                )
-            channel_model = str(channel_model_override)
-        else:
-            model_idx = int(self.rng.integers(0, len(cfg.models)))
-            channel_model = cfg.models[model_idx]
-
-        if cfg.snr_mixture_db is not None:
-            snr_db = _sample_mixture(self.rng, cfg.snr_mixture_db, log_uniform=False)
-        else:
-            snr_db = float(self.rng.uniform(cfg.snr_db_range[0], cfg.snr_db_range[1]))
-
-        if cfg.delay_spread_mixture_ns is not None:
-            delay_spread_ns = _sample_mixture(
-                self.rng, cfg.delay_spread_mixture_ns, log_uniform=True
-            )
-        else:
-            # Log-uniform delay spread sampling
-            log_ds_low = math.log(cfg.delay_spread_ns_range[0])
-            log_ds_high = math.log(cfg.delay_spread_ns_range[1])
-            delay_spread_ns = float(math.exp(self.rng.uniform(log_ds_low, log_ds_high)))
-
-        if cfg.doppler_mixture_hz is not None:
-            doppler_hz = _sample_mixture(
-                self.rng, cfg.doppler_mixture_hz, log_uniform=False
-            )
-        elif cfg.doppler_strata_hz is not None:
-            stratum_idx = int(self.rng.integers(0, len(cfg.doppler_strata_hz)))
-            d_low, d_high = cfg.doppler_strata_hz[stratum_idx]
-            doppler_hz = float(self.rng.uniform(d_low, d_high))
-        else:
-            doppler_hz = float(
-                self.rng.uniform(cfg.doppler_hz_range[0], cfg.doppler_hz_range[1])
-            )
-        ue_speed_mps = doppler_hz_to_speed_mps(doppler_hz, cfg.carrier_frequency_hz)
-
-        pci = int(self.rng.integers(cfg.pci_range[0], cfg.pci_range[1] + 1))
-        ssb_index = int(
-            self.rng.integers(cfg.ssb_index_range[0], cfg.ssb_index_range[1] + 1)
-        )
-
-        if cfg.rf_impairments:
-            sto_ns = float(self.rng.uniform(cfg.sto_ns_range[0], cfg.sto_ns_range[1]))
-            cfo_hz = float(self.rng.uniform(cfg.cfo_hz_range[0], cfg.cfo_hz_range[1]))
-            rx_gain_db = float(
-                self.rng.uniform(cfg.rx_gain_db_range[0], cfg.rx_gain_db_range[1])
-            )
-            sto_samples = 0.0
-        else:
-            sto_ns = 0.0
-            rx_gain_db = 0.0
-            cfo_hz = (
-                float(
-                    self.rng.uniform(
-                        cfg.residual_cfo_hz_range[0], cfg.residual_cfo_hz_range[1]
-                    )
-                )
-                if cfg.residual_cfo_hz_range is not None
-                else 0.0
-            )
-            sto_samples = (
-                float(
-                    self.rng.uniform(
-                        cfg.residual_sto_samples_range[0],
-                        cfg.residual_sto_samples_range[1],
-                    )
-                )
-                if cfg.residual_sto_samples_range is not None
-                else 0.0
-            )
-
-        return RealizationParams(
-            realization_id=int(realization_id),
-            channel_model=channel_model,
-            snr_db=snr_db,
-            delay_spread_ns=delay_spread_ns,
-            doppler_hz=doppler_hz,
-            ue_speed_mps=ue_speed_mps,
-            pci=pci,
-            ssb_index=ssb_index,
-            sto_ns=sto_ns,
-            cfo_hz=cfo_hz,
-            rx_gain_db=rx_gain_db,
-            sto_samples=sto_samples,
-        )
-
-    def _build_sionna_channel(self, params: RealizationParams):
-        """Instantiate a Sionna 2.2 SISO 1x1 TDL or CDL channel object."""
-        cfg = self.config
-        family, profile = params.channel_model.split("-", maxsplit=1)
-        delay_spread_s = params.delay_spread_ns * 1e-9
-
-        if family == "TDL":
-            return tr38901.TDL(
-                model=profile,
-                delay_spread=delay_spread_s,
+        ref_ds_s = DEFAULT_REF_DELAY_SPREAD_NS * 1e-9
+        if model_name.startswith("TDL-"):
+            ch = tr38901.TDL(
+                model=model_name.split("-")[1],
+                delay_spread=ref_ds_s,
                 carrier_frequency=cfg.carrier_frequency_hz,
-                min_speed=params.ue_speed_mps,
-                max_speed=params.ue_speed_mps,
-                num_rx_ant=1,
-                num_tx_ant=1,
-                device=self.device,
+                min_speed=speed_bin,
+                max_speed=speed_bin,
+                num_rx_ant=cfg.num_rx_ant,
+                num_tx_ant=cfg.num_tx_ant,
+                device=self.device_str,
             )
-        if family == "CDL":
-            return tr38901.CDL(
-                model=profile,
-                delay_spread=delay_spread_s,
+        elif model_name.startswith("CDL-"):
+            ch = tr38901.CDL(
+                model=model_name.split("-")[1],
+                delay_spread=ref_ds_s,
                 carrier_frequency=cfg.carrier_frequency_hz,
                 ut_array=self._ut_array,
                 bs_array=self._bs_array,
                 direction="downlink",
-                min_speed=params.ue_speed_mps,
-                max_speed=params.ue_speed_mps,
-                device=self.device,
+                min_speed=speed_bin,
+                max_speed=speed_bin,
+                device=self.device_str,
             )
-        raise ValueError(f"Unknown channel family '{family}' in {params.channel_model}")
-
-    @torch.no_grad()
-    def generate_channel(self, params: RealizationParams) -> np.ndarray:
-        """Generate continuous time-evolving frequency-domain channel ``[K, 240, 4]``."""
-        cfg = self.config
-        ch = self._build_sionna_channel(params)
-        sampling_frequency_hz = cfg.symbols_per_ms * 1000.0
-
-        a, tau = ch(
-            batch_size=1,
-            num_time_steps=self._total_time_steps,
-            sampling_frequency=sampling_frequency_hz,
-        )
-        # Slice only the K*4 SSB OFDM symbol timestamps before frequency-domain conversion
-        a_bursts = a[..., self._burst_symbol_indices_tensor]
-        h_freq = cir_to_ofdm_channel(
-            self._freqs,
-            a_bursts,
-            tau,
-            normalize=cfg.normalize_channel,
-        )
-        # h_freq shape: [1, 1, 1, 1, 1, K*4, 240] -> [K, 4, 240] -> [K, 240, 4]
-        h_np = (
-            h_freq.reshape(cfg.num_bursts, cfg.num_ssb_symbols, cfg.num_ssb_subcarriers)
-            .permute(0, 2, 1)
-            .detach()
-            .cpu()
-            .numpy()
-            .astype(np.complex64, copy=False)
-        )
-        return h_np
-
-    def _apply_rf_impairments(
-        self,
-        h_clean: np.ndarray,
-        tx_broadcast: np.ndarray,
-        nv_base: float,
-        params: RealizationParams,
-    ) -> Tuple[np.ndarray, np.ndarray, float]:
-        """Apply physical RF impairments consistently to ``h_true``, ``rx``, and ``nv_true``.
-
-        - STO phase slope across subcarriers multiplies ``h_true`` (effective channel).
-        - Inter-symbol CFO phase rotation across continuous burst timestamps multiplies ``h_true``.
-        - Complex AWGN with variance ``nv_base`` is added to ``h_eff * tx``.
-        - RX amplitude gain scales ``h_eff`` and ``rx`` by ``g`` and ``nv_true`` by ``g^2``.
-        - Optional ADC clipping clamps I/Q of ``rx`` (signal + noise) only.
-        """
-        cfg = self.config
-        n_sc = cfg.num_ssb_subcarriers
-        k_bursts = cfg.num_bursts
-        n_sym = cfg.num_ssb_symbols
-
-        # 1. STO linear phase slope across subcarriers: exp(-j 2 pi (k - N/2) df * sto)
-        sc_offsets = np.arange(n_sc, dtype=np.float64) - (n_sc / 2.0)
-        sto_s = params.sto_ns * 1e-9
-        sto_phase = np.exp(
-            -1j * 2.0 * math.pi * sc_offsets * cfg.subcarrier_spacing_hz * sto_s
-        ).astype(np.complex64)  # [240]
-
-        # 2. Inter-symbol CFO phase rotation across continuous timestamps
-        f_sym = cfg.symbols_per_ms * 1000.0
-        symbol_times_s = self._burst_symbol_indices.astype(np.float64) / f_sym
-        cfo_phase = np.exp(
-            1j * 2.0 * math.pi * params.cfo_hz * symbol_times_s
-        ).reshape(k_bursts, 1, n_sym).astype(np.complex64)  # [K, 1, 4]
-
-        h_eff = h_clean * sto_phase[None, :, None] * cfo_phase
-
-        # 3. Additive complex Gaussian noise
-        noise_std = math.sqrt(nv_base / 2.0)
-        noise = (
-            self.rng.standard_normal(h_eff.shape)
-            + 1j * self.rng.standard_normal(h_eff.shape)
-        ).astype(np.complex64) * np.float32(noise_std)
-        rx = h_eff * tx_broadcast + noise
-
-        # 4. RX amplitude gain applied consistently to channel, signal+noise, and nv_true
-        gain = float(10.0 ** (params.rx_gain_db / 20.0))
-        h_eff = (h_eff * np.float32(gain)).astype(np.complex64)
-        rx = (rx * np.float32(gain)).astype(np.complex64)
-        nv_true = float(nv_base * (gain ** 2))
-
-        # 5. Optional ADC I/Q clipping on received signal + noise
-        if cfg.adc_clipping_enabled:
-            rms_iq = float(np.sqrt(np.mean(np.abs(rx) ** 2) / 2.0))
-            if rms_iq > 0.0:
-                clip_level = np.float32(cfg.adc_clip_sigma * rms_iq)
-                rx_re = np.clip(rx.real, -clip_level, clip_level)
-                rx_im = np.clip(rx.imag, -clip_level, clip_level)
-                rx = (rx_re + 1j * rx_im).astype(np.complex64)
-
-        return h_eff, rx, nv_true
-
-    def generate_realization(
-        self,
-        realization_id: int,
-        tx_grid: Optional[np.ndarray] = None,
-        params: Optional[RealizationParams] = None,
-    ) -> RealizationSample:
-        """Generate a single multi-burst SSB realization ``[K, 240, 4]``."""
-        cfg = self.config
-        sample_params = (
-            params if params is not None else self.sample_params(realization_id)
-        )
-
-        if tx_grid is None:
-            tx_arr = generate_default_tx_grid(
-                num_subcarriers=cfg.num_ssb_subcarriers,
-                num_symbols=cfg.num_ssb_symbols,
-                rng=self.rng,
+        elif model_name == "UMi":
+            ch = tr38901.UMi(
+                carrier_frequency=cfg.carrier_frequency_hz,
+                o2i_model=cfg.o2i_model,
+                ut_array=self._ut_array,
+                bs_array=self._bs_array,
+                direction="downlink",
+                enable_pathloss=cfg.enable_pathloss,
+                enable_shadow_fading=cfg.enable_shadow_fading,
+                device=self.device_str,
+            )
+        elif model_name == "UMa":
+            ch = tr38901.UMa(
+                carrier_frequency=cfg.carrier_frequency_hz,
+                o2i_model=cfg.o2i_model,
+                ut_array=self._ut_array,
+                bs_array=self._bs_array,
+                direction="downlink",
+                enable_pathloss=cfg.enable_pathloss,
+                enable_shadow_fading=cfg.enable_shadow_fading,
+                device=self.device_str,
+            )
+        elif model_name == "RMa":
+            ch = tr38901.RMa(
+                carrier_frequency=cfg.carrier_frequency_hz,
+                ut_array=self._ut_array,
+                bs_array=self._bs_array,
+                direction="downlink",
+                enable_pathloss=cfg.enable_pathloss,
+                enable_shadow_fading=cfg.enable_shadow_fading,
+                device=self.device_str,
             )
         else:
-            tx_arr = np.asarray(tx_grid, dtype=np.complex64)
+            raise ValueError(f"Unsupported channel model: {model_name!r}")
 
-        if tx_arr.shape == (cfg.num_ssb_subcarriers, cfg.num_ssb_symbols):
-            tx_broadcast = np.broadcast_to(
-                tx_arr[None, :, :],
-                (cfg.num_bursts, cfg.num_ssb_subcarriers, cfg.num_ssb_symbols),
-            )
-        elif tx_arr.shape == (
-            cfg.num_bursts,
-            cfg.num_ssb_subcarriers,
-            cfg.num_ssb_symbols,
-        ):
-            tx_broadcast = tx_arr
-        else:
-            raise ValueError(
-                f"tx_grid must have shape {(cfg.num_ssb_subcarriers, cfg.num_ssb_symbols)} "
-                f"or {(cfg.num_bursts, cfg.num_ssb_subcarriers, cfg.num_ssb_symbols)}, "
-                f"got {tx_arr.shape}"
-            )
+        self._model_cache[key] = ch
+        return ch
 
-        h_clean = self.generate_channel(sample_params)
-
-        tx_power = float(np.mean(np.abs(tx_broadcast) ** 2))
-        if tx_power <= 0.0:
-            raise ValueError("tx_grid must have positive average power.")
-        nv_base = float(tx_power * (10.0 ** (-sample_params.snr_db / 10.0)))
-
-        if cfg.rf_impairments:
-            h_true, rx, nv_true = self._apply_rf_impairments(
-                h_clean=h_clean,
-                tx_broadcast=tx_broadcast,
-                nv_base=nv_base,
-                params=sample_params,
-            )
-        else:
-            noise_std = math.sqrt(nv_base / 2.0)
-            noise = (
-                self.rng.standard_normal(h_clean.shape)
-                + 1j * self.rng.standard_normal(h_clean.shape)
-            ).astype(np.complex64) * np.float32(noise_std)
-            h_true = h_clean
-            rx = (h_true * tx_broadcast + noise).astype(np.complex64)
-            nv_true = nv_base
-
-        return RealizationSample(
-            rx=rx,
-            h_true=h_true,
-            tx_grid=tx_arr,
-            nv_true=nv_true,
-            params=sample_params,
-        )
-
-    @torch.no_grad()
-    def _generate_channels_batched(
+    def _sample_parameters(
         self,
-        params_list: Sequence[RealizationParams],
-        batch_size: int = 256,
-        doppler_bin_hz: Optional[float] = None,
-    ) -> np.ndarray:
-        """Generate ``[N, K, 240, 4]`` channels in GPU/CPU batches via Sionna 2.2.
-
-        Groups realizations by ``(channel_model, quantized_doppler_bin)`` so each
-        Sionna TDL/CDL object runs with large ``batch_size`` on ``self.device``
-        (e.g. ``cuda:0``), while scaling path delays ``tau`` per sample by the
-        exact continuous ``delay_spread_ns / 100.0`` ratio (3GPP TR 38.901).
-
-        Preserves exact ``0.0`` Hz for static channels and exact ``doppler_hz``
-        when all samples share a single fixed Doppler shift (e.g., 9.72 Hz or
-        388.89 Hz standard velocity slices).
-        """
-        n_total = len(params_list)
+        batch_size: int,
+        start_realization_id: Optional[int],
+        generator: torch.Generator,
+    ) -> Dict[str, Any]:
         cfg = self.config
-        h_all = np.empty(
-            (n_total, cfg.num_bursts, cfg.num_ssb_subcarriers, cfg.num_ssb_symbols),
-            dtype=np.complex64,
-        )
-        if n_total == 0:
-            return h_all
+        dev = self.device
 
-        ref_ds_ns = 100.0
-        sampling_frequency_hz = cfg.symbols_per_ms * 1000.0
+        if start_realization_id is None:
+            rid_start = self._call_counter * batch_size
+            self._call_counter += 1
+        else:
+            rid_start = int(start_realization_id)
+        realization_id = torch.arange(rid_start, rid_start + batch_size, dtype=torch.int64, device=dev)
 
-        # Detect single fixed Doppler across the entire batch (preserve exact value)
-        unique_dopplers = {round(float(p.doppler_hz), 6) for p in params_list}
-        single_fixed_doppler = len(unique_dopplers) == 1
+        pci_lo, pci_hi = cfg.pci_range
+        pci = torch.randint(pci_lo, pci_hi + 1, (batch_size,), dtype=torch.int64, device=dev, generator=generator)
+        ssb_index = torch.randint(0, max(1, cfg.num_ssb_indices), (batch_size,), dtype=torch.int64, device=dev, generator=generator)
 
-        eff_bin_hz = float(doppler_bin_hz) if doppler_bin_hz is not None else None
+        # Channel model assignment
+        n_models = len(cfg.channel_models)
+        if cfg.stratified_models:
+            model_idx = (realization_id % n_models).tolist()
+        else:
+            model_idx = torch.randint(0, n_models, (batch_size,), device=dev, generator=generator).tolist()
+        model_names = tuple(cfg.channel_models[i] for i in model_idx)
 
-        # Group indices by (channel_model, doppler_bin)
-        groups: Dict[Tuple[str, float], List[int]] = {}
-        for idx, p in enumerate(params_list):
-            if p.doppler_hz <= 0.0:
-                d_bin = 0.0
-            elif single_fixed_doppler:
-                d_bin = float(p.doppler_hz)
-            elif eff_bin_hz is not None:
-                d_bin = float(round(p.doppler_hz / eff_bin_hz) * eff_bin_hz)
+        # SNR
+        if cfg.snr_mixture_db is not None:
+            snr_db = _sample_from_mixture(cfg.snr_mixture_db, batch_size, dev, generator)
+        else:
+            snr_db = _sample_uniform(cfg.snr_db_range, batch_size, dev, generator)
+
+        # Delay spread
+        if cfg.delay_spread_mixture_ns is not None or cfg.delay_spread_sampling == "mixture":
+            ds_ns = _sample_from_mixture(cfg.delay_spread_mixture_ns, batch_size, dev, generator)
+        elif cfg.delay_spread_sampling == "log_uniform":
+            ds_ns = _sample_log_uniform(cfg.delay_spread_ns_range, batch_size, dev, generator)
+        else:
+            ds_ns = _sample_uniform(cfg.delay_spread_ns_range, batch_size, dev, generator)
+
+        # Speed / Doppler
+        if cfg.doppler_mixture_hz is not None:
+            doppler_hz = _sample_from_mixture(cfg.doppler_mixture_hz, batch_size, dev, generator)
+            ue_speed_mps = doppler_hz * SPEED_OF_LIGHT_MPS / cfg.carrier_frequency_hz
+        elif cfg.doppler_hz_range is not None:
+            doppler_hz = _sample_uniform(cfg.doppler_hz_range, batch_size, dev, generator)
+            ue_speed_mps = doppler_hz * SPEED_OF_LIGHT_MPS / cfg.carrier_frequency_hz
+        elif cfg.ue_speed_mixture_kmh is not None:
+            speed_kmh = _sample_from_mixture(cfg.ue_speed_mixture_kmh, batch_size, dev, generator)
+            ue_speed_mps = speed_kmh / 3.6
+            doppler_hz = ue_speed_mps * cfg.carrier_frequency_hz / SPEED_OF_LIGHT_MPS
+        else:
+            speed_kmh = _sample_uniform(cfg.ue_speed_kmh_range, batch_size, dev, generator)
+            ue_speed_mps = speed_kmh / 3.6
+            doppler_hz = ue_speed_mps * cfg.carrier_frequency_hz / SPEED_OF_LIGHT_MPS
+
+        # Residual CFO
+        if cfg.cfo_ppm_range is not None:
+            ppm = _sample_uniform(cfg.cfo_ppm_range, batch_size, dev, generator)
+            cfo_hz = ppm * 1e-6 * cfg.carrier_frequency_hz
+        else:
+            cfo_hz = _sample_uniform(cfg.cfo_hz_range, batch_size, dev, generator)
+
+        # Residual STO
+        sto_samples = _sample_uniform(cfg.sto_samples_range, batch_size, dev, generator)
+        if not cfg.positive_late_fft_window:
+            sto_samples = -sto_samples
+
+        # RX gain
+        rx_gain_db = _sample_uniform(cfg.rx_gain_db_range, batch_size, dev, generator)
+        rx_gain_lin = torch.pow(10.0, rx_gain_db / 20.0)
+
+        return {
+            "realization_id": realization_id,
+            "pci": pci,
+            "ssb_index": ssb_index,
+            "model_names": model_names,
+            "snr_db": snr_db,
+            "delay_spread_ns": ds_ns,
+            "doppler_hz": doppler_hz,
+            "ue_speed_mps": ue_speed_mps,
+            "cfo_hz": cfo_hz,
+            "sto_samples": sto_samples,
+            "rx_gain_lin": rx_gain_lin,
+        }
+
+    def _generate_cir_group_ofdm(
+        self,
+        model_name: str,
+        group_indices: Sequence[int],
+        ds_ns: torch.Tensor,
+        ue_speed_mps: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Generate OFDM-domain ``h_true`` [G, K, RxAnt, 240, 4] and updated ``ds_ns``."""
+        cfg = self.config
+        g_size = len(group_indices)
+        idx_t = torch.tensor(group_indices, dtype=torch.long, device=self.device)
+        mean_speed = float(ue_speed_mps[idx_t].mean().item())
+        ch = self._get_or_create_channel(model_name, mean_speed)
+
+        total_syms = (cfg.num_bursts - 1) * cfg.burst_stride_symbols + SSB_NUM_SYMBOLS
+        sym_rate = cfg.symbol_rate_hz
+
+        if model_name in SUPPORTED_SYSTEM_MODELS:
+            scen = model_name.lower()
+            v_min = float(ue_speed_mps[idx_t].min().item())
+            v_max = max(v_min, float(ue_speed_mps[idx_t].max().item()))
+            topo = sc.gen_single_sector_topology(
+                batch_size=g_size,
+                num_ut=1,
+                scenario=scen,
+                min_ut_velocity=v_min,
+                max_ut_velocity=v_max,
+                device=self.device_str,
+            )
+            ch.set_topology(*topo)
+            a, tau = ch(num_time_samples=total_syms, sampling_frequency=sym_rate)
+            actual_ds = _compute_empirical_rms_ds_ns(a, tau)
+        else:
+            a, tau = ch(batch_size=g_size, num_time_steps=total_syms, sampling_frequency=sym_rate)
+            scale = (ds_ns[idx_t] / DEFAULT_REF_DELAY_SPREAD_NS).view(g_size, 1, 1, 1)
+            tau = tau * scale
+            actual_ds = ds_ns[idx_t]
+
+        # Extract burst symbol slices: [G, 1, RxAnt, 1, 1, P, K*4]
+        burst_slices = []
+        for k in range(cfg.num_bursts):
+            s0 = k * cfg.burst_stride_symbols
+            burst_slices.append(a[..., s0 : s0 + SSB_NUM_SYMBOLS])
+        a_bursts = torch.cat(burst_slices, dim=-1)  # [G, 1, RxAnt, 1, 1, P, K*4]
+
+        # [G, 1, RxAnt, 1, 1, K*4, 240]
+        h_freq = sc.cir_to_ofdm_channel(self._ssb_freqs, a_bursts, tau, normalize=True)
+        # Reshape to [G, K, RxAnt, 240, 4]
+        h_freq = h_freq[:, 0, :, 0, 0, :, :]  # [G, RxAnt, K*4, 240]
+        h_freq = h_freq.view(g_size, cfg.num_rx_ant, cfg.num_bursts, SSB_NUM_SYMBOLS, SSB_NUM_SUBCARRIERS)
+        h_freq = h_freq.permute(0, 2, 1, 4, 3).contiguous()
+        return h_freq.to(torch.complex64), actual_ds
+
+    def _generate_cir_group_time(
+        self,
+        model_name: str,
+        group_indices: Sequence[int],
+        ds_ns: torch.Tensor,
+        ue_speed_mps: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Generate time-domain taps ``h_t`` [G, K, RxAnt, T_td, L_tot] and updated ``ds_ns``."""
+        cfg = self.config
+        g_size = len(group_indices)
+        idx_t = torch.tensor(group_indices, dtype=torch.long, device=self.device)
+        mean_speed = float(ue_speed_mps[idx_t].mean().item())
+        ch = self._get_or_create_channel(model_name, mean_speed)
+
+        n_t = self._td_num_samples + self._l_tot - 1
+        bw = cfg.sampling_frequency_hz
+
+        if cfg.num_bursts == 1:
+            if model_name in SUPPORTED_SYSTEM_MODELS:
+                scen = model_name.lower()
+                v_min = float(ue_speed_mps[idx_t].min().item())
+                v_max = max(v_min, float(ue_speed_mps[idx_t].max().item()))
+                topo = sc.gen_single_sector_topology(
+                    batch_size=g_size,
+                    num_ut=1,
+                    scenario=scen,
+                    min_ut_velocity=v_min,
+                    max_ut_velocity=v_max,
+                    device=self.device_str,
+                )
+                ch.set_topology(*topo)
+                a, tau = ch(num_time_samples=n_t, sampling_frequency=bw)
+                actual_ds = _compute_empirical_rms_ds_ns(a, tau)
             else:
-                d_bin = quantize_doppler_adaptive(p.doppler_hz)
-            key = (p.channel_model, d_bin)
-            groups.setdefault(key, []).append(idx)
+                a, tau = ch(batch_size=g_size, num_time_steps=n_t, sampling_frequency=bw)
+                scale = (ds_ns[idx_t] / DEFAULT_REF_DELAY_SPREAD_NS).view(g_size, 1, 1, 1)
+                tau = tau * scale
+                actual_ds = ds_ns[idx_t]
 
-        bs = max(1, int(batch_size))
-        for (model_name, d_bin_hz), indices in groups.items():
-            speed_mps = doppler_hz_to_speed_mps(d_bin_hz, cfg.carrier_frequency_hz)
-            ref_params = RealizationParams(
-                realization_id=0,
-                channel_model=model_name,
-                snr_db=0.0,
-                delay_spread_ns=ref_ds_ns,
-                doppler_hz=d_bin_hz,
-                ue_speed_mps=speed_mps,
-                pci=0,
-                ssb_index=0,
+            h_t = _fast_cir_to_time_channel(bw, a, tau, self._l_min, self._l_max, normalize=True)
+            # [G, 1, RxAnt, n_t, L_tot]
+            return h_t[:, 0, :, 0, 0, :, :].unsqueeze(1), actual_ds
+
+        # Multi-burst (K >= 2): evaluate CIR at symbol rate over all bursts,
+        # then interpolate each 6-symbol burst window to sample rate on GPU.
+        total_syms = (cfg.num_bursts - 1) * cfg.burst_stride_symbols + self._td_syms_per_burst
+        sym_rate = cfg.symbol_rate_hz
+        if model_name in SUPPORTED_SYSTEM_MODELS:
+            scen = model_name.lower()
+            v_min = float(ue_speed_mps[idx_t].min().item())
+            v_max = max(v_min, float(ue_speed_mps[idx_t].max().item()))
+            topo = sc.gen_single_sector_topology(
+                batch_size=g_size,
+                num_ut=1,
+                scenario=scen,
+                min_ut_velocity=v_min,
+                max_ut_velocity=v_max,
+                device=self.device_str,
             )
-            ch = self._build_sionna_channel(ref_params)
+            ch.set_topology(*topo)
+            a_sym, tau = ch(num_time_samples=total_syms, sampling_frequency=sym_rate)
+            actual_ds = _compute_empirical_rms_ds_ns(a_sym, tau)
+        else:
+            a_sym, tau = ch(batch_size=g_size, num_time_steps=total_syms, sampling_frequency=sym_rate)
+            scale = (ds_ns[idx_t] / DEFAULT_REF_DELAY_SPREAD_NS).view(g_size, 1, 1, 1)
+            tau = tau * scale
+            actual_ds = ds_ns[idx_t]
 
-            for start in range(0, len(indices), bs):
-                chunk_idx = indices[start : start + bs]
-                b_cur = len(chunk_idx)
-                a, tau = ch(
-                    batch_size=b_cur,
-                    num_time_steps=self._total_time_steps,
-                    sampling_frequency=sampling_frequency_hz,
-                )
-                a_bursts = a[..., self._burst_symbol_indices_tensor]
+        h_t_bursts = []
+        n_rx = cfg.num_rx_ant
+        n_paths = a_sym.shape[-2]
+        for k in range(cfg.num_bursts):
+            s0 = max(0, k * cfg.burst_stride_symbols - 1)
+            a_win = a_sym[:, 0, :, 0, 0, :, s0 : s0 + self._td_syms_per_burst]  # [G, Rx, P, 6]
+            a_flat = a_win.reshape(g_size * n_rx * n_paths, 1, self._td_syms_per_burst)
+            a_re = torch.nn.functional.interpolate(a_flat.real, size=n_t, mode="linear", align_corners=True)
+            a_im = torch.nn.functional.interpolate(a_flat.imag, size=n_t, mode="linear", align_corners=True)
+            a_td = torch.complex(a_re, a_im).reshape(g_size, 1, n_rx, 1, 1, n_paths, n_t)
+            h_t_k = _fast_cir_to_time_channel(bw, a_td, tau, self._l_min, self._l_max, normalize=True)
+            h_t_bursts.append(h_t_k[:, 0, :, 0, 0, :, :])
+        return torch.stack(h_t_bursts, dim=1), actual_ds
 
-                # Exact per-sample continuous delay spread scaling on device
-                ds_scales = torch.tensor(
-                    [params_list[i].delay_spread_ns / ref_ds_ns for i in chunk_idx],
-                    dtype=tau.dtype,
-                    device=self.device,
-                ).view(b_cur, *([1] * (tau.ndim - 1)))
-                tau_scaled = tau * ds_scales
+    @staticmethod
+    def _apply_adc_clip(x: torch.Tensor, sigma: Optional[float]) -> torch.Tensor:
+        if sigma is None or sigma <= 0.0:
+            return x
+        re_std = x.real.std(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
+        im_std = x.imag.std(dim=(-2, -1), keepdim=True).clamp_min(1e-8)
+        re = torch.clamp(x.real, -sigma * re_std, sigma * re_std)
+        im = torch.clamp(x.imag, -sigma * im_std, sigma * im_std)
+        return torch.complex(re, im)
 
-                h_freq = cir_to_ofdm_channel(
-                    self._freqs,
-                    a_bursts,
-                    tau_scaled,
-                    normalize=cfg.normalize_channel,
-                )
-                h_chunk = (
-                    h_freq.reshape(
-                        b_cur,
-                        cfg.num_bursts,
-                        cfg.num_ssb_symbols,
-                        cfg.num_ssb_subcarriers,
-                    )
-                    .permute(0, 1, 3, 2)
-                    .detach()
-                    .cpu()
-                    .numpy()
-                    .astype(np.complex64, copy=False)
-                )
-                for local_i, global_i in enumerate(chunk_idx):
-                    h_all[global_i] = h_chunk[local_i]
+    def _run_ofdm_domain(
+        self,
+        params: Dict[str, Any],
+        tx_grid: torch.Tensor,
+        batch_size: int,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        cfg = self.config
+        dev = self.device
+        h_all = torch.empty(
+            (batch_size, cfg.num_bursts, cfg.num_rx_ant, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS),
+            dtype=torch.complex64,
+            device=dev,
+        )
+        ds_actual = params["delay_spread_ns"].clone()
 
-        return h_all
+        # Group by (channel_model, quantized_speed_bin) for batched GPU generation
+        groups: Dict[Tuple[str, float], list[int]] = {}
+        speed_bin_step = max(cfg.speed_bin_mps, 1e-3)
+        speeds_list = params["ue_speed_mps"].tolist()
+        for i, (m_name, spd) in enumerate(zip(params["model_names"], speeds_list)):
+            q_spd = round(spd / speed_bin_step) * speed_bin_step
+            groups.setdefault((m_name, q_spd), []).append(i)
 
+        for (m_name, _), idxs in groups.items():
+            h_grp, ds_grp = self._generate_cir_group_ofdm(
+                m_name,
+                idxs,
+                params["delay_spread_ns"],
+                params["ue_speed_mps"],
+            )
+            idx_t = torch.tensor(idxs, dtype=torch.long, device=dev)
+            h_all[idx_t] = h_grp
+            ds_actual[idx_t] = ds_grp
+
+        # Residual STO phase slope across subcarriers & CFO rotation across symbols/bursts
+        sto = params["sto_samples"].view(batch_size, 1, 1, 1, 1)
+        k_rel = self._k_ssb_rel.view(1, 1, 1, SSB_NUM_SUBCARRIERS, 1)
+        sto_phase = 2.0 * math.pi * k_rel * sto / float(cfg.n_fft)
+
+        burst_idx = torch.arange(cfg.num_bursts, dtype=torch.float32, device=dev).view(1, cfg.num_bursts, 1, 1, 1)
+        sym_idx = torch.arange(SSB_NUM_SYMBOLS, dtype=torch.float32, device=dev).view(1, 1, 1, 1, SSB_NUM_SYMBOLS)
+        t_syms = (burst_idx * float(cfg.burst_stride_symbols) + sym_idx) * cfg.symbol_duration_s
+        cfo = params["cfo_hz"].view(batch_size, 1, 1, 1, 1)
+        cfo_phase = 2.0 * math.pi * cfo * t_syms
+
+        phase = sto_phase + cfo_phase
+        impairment = torch.complex(torch.cos(phase), torch.sin(phase))
+        h_eff = h_all * impairment
+
+        # Apply channel + AWGN + RX gain
+        y_clean = h_eff * tx_grid.unsqueeze(2)  # [B, K, RxAnt, 240, 4]
+        nv_base = torch.pow(10.0, -params["snr_db"] / 10.0).to(torch.float32)
+        rx = self._awgn(y_clean, nv_base.view(batch_size, 1, 1, 1, 1))
+
+        gain = params["rx_gain_lin"]
+        rx = rx * gain.view(batch_size, 1, 1, 1, 1)
+        h_eff = h_eff * gain.view(batch_size, 1, 1, 1, 1)
+        nv_eff = nv_base * (gain ** 2)
+
+        rx = self._apply_adc_clip(rx, cfg.adc_clip_sigma)
+        return rx.to(torch.complex64), h_eff.to(torch.complex64), nv_eff.to(torch.float32), ds_actual
+
+    def _run_time_domain(
+        self,
+        params: Dict[str, Any],
+        tx_grid: torch.Tensor,
+        batch_size: int,
+        generator: torch.Generator,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        cfg = self.config
+        dev = self.device
+        ds_actual = params["delay_spread_ns"].clone()
+
+        h_t_all = torch.empty(
+            (batch_size, cfg.num_bursts, cfg.num_rx_ant, self._td_num_samples + self._l_tot - 1, self._l_tot),
+            dtype=torch.complex64,
+            device=dev,
+        )
+
+        groups: Dict[Tuple[str, float], list[int]] = {}
+        speed_bin_step = max(cfg.speed_bin_mps, 1e-3)
+        speeds_list = params["ue_speed_mps"].tolist()
+        for i, (m_name, spd) in enumerate(zip(params["model_names"], speeds_list)):
+            q_spd = round(spd / speed_bin_step) * speed_bin_step
+            groups.setdefault((m_name, q_spd), []).append(i)
+
+        for (m_name, _), idxs in groups.items():
+            h_t_grp, ds_grp = self._generate_cir_group_time(
+                m_name,
+                idxs,
+                params["delay_spread_ns"],
+                params["ue_speed_mps"],
+            )
+            idx_t = torch.tensor(idxs, dtype=torch.long, device=dev)
+            h_t_all[idx_t] = h_t_grp
+            ds_actual[idx_t] = ds_grp
+
+        # Build 6-symbol [B, K, 6, 1024] full OFDM grid with adjacent-symbol energy (l=-1, l=4)
+        inv_sqrt2 = 1.0 / math.sqrt(2.0)
+        adj_re = torch.randint(0, 2, (batch_size, cfg.num_bursts, 2, SSB_NUM_SUBCARRIERS), device=dev, generator=generator)
+        adj_im = torch.randint(0, 2, (batch_size, cfg.num_bursts, 2, SSB_NUM_SUBCARRIERS), device=dev, generator=generator)
+        adj_syms = torch.complex(adj_re.float() * 2.0 - 1.0, adj_im.float() * 2.0 - 1.0) * inv_sqrt2
+
+        full_grid = torch.zeros(
+            (batch_size, cfg.num_bursts, self._td_syms_per_burst, cfg.n_fft),
+            dtype=torch.complex64,
+            device=dev,
+        )
+        full_grid[:, :, 0, self._ssb_sc_start : self._ssb_sc_end] = adj_syms[:, :, 0, :]
+        full_grid[:, :, 1:5, self._ssb_sc_start : self._ssb_sc_end] = tx_grid.permute(0, 1, 3, 2)
+        full_grid[:, :, 5, self._ssb_sc_start : self._ssb_sc_end] = adj_syms[:, :, 1, :]
+
+        rx_bursts = []
+        h_true_bursts = []
+        nv_base = torch.pow(10.0, -params["snr_db"] / 10.0).to(torch.float32)
+        sto = params["sto_samples"]
+        sto_int = torch.round(sto).to(torch.int64)
+        sto_frac = sto - sto_int.float()
+        cfo = params["cfo_hz"]
+
+        sym_len = cfg.n_fft + cfg.n_cp
+        n_td_out = self._td_num_samples + self._l_tot - 1
+        t_samp = torch.arange(n_td_out, dtype=torch.float32, device=dev) / float(cfg.sampling_frequency_hz)
+        fft_offsets = torch.arange(cfg.n_fft, dtype=torch.int64, device=dev)
+
+        for k in range(cfg.num_bursts):
+            # Modulate [B, 1, 1, 6, 1024] -> [B, 1, 1, 6576]
+            x_td = self._ofdm_mod(full_grid[:, k : k + 1, :, :].unsqueeze(1))
+            h_t_k = h_t_all[:, k, :, :, :].unsqueeze(1).unsqueeze(3).unsqueeze(4)  # [B, 1, Rx, 1, 1, T, L_tot]
+            y_td = self._apply_td(x_td, h_t_k)  # [B, 1, Rx, n_td_out]
+
+            # Time-domain residual CFO across samples + burst offset
+            t_burst_offset = k * cfg.burst_stride_symbols * cfg.symbol_duration_s
+            cfo_phase_td = 2.0 * math.pi * cfo.view(batch_size, 1) * (t_burst_offset + t_samp.view(1, n_td_out))
+            cfo_rot_td = torch.complex(torch.cos(cfo_phase_td), torch.sin(cfo_phase_td)).view(batch_size, 1, 1, n_td_out)
+            y_td = y_td * cfo_rot_td
+
+            # Time-domain AWGN (unitary FFT preserves variance per subcarrier)
+            y_td = self._awgn(y_td, nv_base.view(batch_size, 1, 1, 1))
+
+            # Integer STO shift via direct time-domain FFT window slicing + fractional STO phase ramp
+            # Base start of symbol l in y_td is (-l_min) + l * sym_len + n_cp
+            max_idx = y_td.shape[-1] - 1
+            sym_grids = []
+            for sym_l in range(1, 5):
+                base_start = (-self._l_min) + sym_l * sym_len + cfg.n_cp
+                starts = (base_start + sto_int).view(batch_size, 1)  # [B, 1]
+                win_idx = torch.clamp(starts + fft_offsets.view(1, cfg.n_fft), 0, max_idx)  # [B, 1024]
+                win_idx_exp = win_idx.view(batch_size, 1, cfg.n_fft).expand(batch_size, cfg.num_rx_ant, cfg.n_fft)
+                y_win = torch.gather(y_td[:, 0, :, :], dim=-1, index=win_idx_exp)
+                y_fd = torch.fft.fftshift(torch.fft.fft(y_win, dim=-1, norm="ortho"), dim=-1)
+                sym_grids.append(y_fd[:, :, self._ssb_sc_start : self._ssb_sc_end])
+
+            # [B, Rx, 240, 4]
+            y_ssb = torch.stack(sym_grids, dim=-1)
+            frac_phase = 2.0 * math.pi * self._k_ssb_rel.view(1, 1, SSB_NUM_SUBCARRIERS, 1) * sto_frac.view(batch_size, 1, 1, 1) / float(cfg.n_fft)
+            y_ssb = y_ssb * torch.complex(torch.cos(frac_phase), torch.sin(frac_phase))
+            rx_bursts.append(y_ssb)
+
+            # Effective ground-truth frequency response for burst k
+            h_ofdm_6 = sc.time_to_ofdm_channel(h_t_k, self._rg_6sym, l_min=self._l_min)
+            # [B, Rx, 240, 4]
+            h_ssb = h_ofdm_6[:, 0, :, 0, 0, 1:5, self._ssb_sc_start : self._ssb_sc_end].permute(0, 1, 3, 2).contiguous()
+
+            # Apply full STO + symbol-center CFO phase to h_true so rx ≈ h_true * tx_grid + noise
+            sto_phase_all = 2.0 * math.pi * self._k_ssb_rel.view(1, 1, SSB_NUM_SUBCARRIERS, 1) * sto.view(batch_size, 1, 1, 1) / float(cfg.n_fft)
+            sym_l_t = torch.arange(1, 5, dtype=torch.float32, device=dev).view(1, 1, 1, 4)
+            t_sym_centers = t_burst_offset + (sym_l_t * sym_len + cfg.n_cp + 0.5 * cfg.n_fft) / float(cfg.sampling_frequency_hz)
+            cfo_phase_eff = 2.0 * math.pi * cfo.view(batch_size, 1, 1, 1) * t_sym_centers
+            eff_phase = sto_phase_all + cfo_phase_eff
+            h_ssb = h_ssb * torch.complex(torch.cos(eff_phase), torch.sin(eff_phase))
+            h_true_bursts.append(h_ssb)
+
+        rx = torch.stack(rx_bursts, dim=1)  # [B, K, Rx, 240, 4]
+        h_eff = torch.stack(h_true_bursts, dim=1)  # [B, K, Rx, 240, 4]
+
+        gain = params["rx_gain_lin"]
+        rx = rx * gain.view(batch_size, 1, 1, 1, 1)
+        h_eff = h_eff * gain.view(batch_size, 1, 1, 1, 1)
+        nv_eff = nv_base * (gain ** 2)
+
+        rx = self._apply_adc_clip(rx, cfg.adc_clip_sigma)
+        return rx.to(torch.complex64), h_eff.to(torch.complex64), nv_eff.to(torch.float32), ds_actual
+
+    @torch.no_grad()
     def generate_batch(
         self,
-        num_realizations: int,
-        start_id: int = 0,
-        tx_grid_fn: Optional[Callable[[RealizationParams], np.ndarray]] = None,
-        batch_size: int = 256,
-        stratified_models: bool = False,
-    ) -> List[RealizationSample]:
-        """Generate a list of ``num_realizations`` independent channel realizations."""
-        if num_realizations < 0:
-            raise ValueError(
-                f"num_realizations must be non-negative, got {num_realizations}"
-            )
-        if num_realizations == 0:
-            return []
+        batch_size: int,
+        *,
+        start_realization_id: Optional[int] = None,
+        seed: Optional[int] = None,
+        tx_grid_fn: Optional[Callable[[int, int, torch.Tensor, torch.Tensor, torch.device], torch.Tensor]] = None,
+    ) -> SSBChannelBatch:
+        """Generate a batch of 5G NR SSB channel realizations on GPU."""
+        if batch_size < 1:
+            raise ValueError("batch_size must be >= 1.")
 
-        cfg = self.config
-        if stratified_models:
-            n_models = len(cfg.models)
-            if num_realizations % n_models != 0:
-                raise ValueError(
-                    f"stratified_models=True requires num_realizations ({num_realizations}) "
-                    f"to be divisible by len(cfg.models) ({n_models})."
-                )
-            per_model = num_realizations // n_models
-            model_schedule = [m for m in cfg.models for _ in range(per_model)]
-            self.rng.shuffle(model_schedule)
-            params_list = [
-                self.sample_params(
-                    realization_id=start_id + offset,
-                    channel_model_override=model_schedule[offset],
-                )
-                for offset in range(num_realizations)
-            ]
+        eff_seed = self.base_seed if seed is None else int(seed)
+        if seed is not None:
+            set_global_seed(eff_seed)
+        gen = torch.Generator(device=self.device)
+        gen.manual_seed(eff_seed)
+
+        params = self._sample_parameters(batch_size, start_realization_id, gen)
+        if tx_grid_fn is not None:
+            tx_grid = tx_grid_fn(
+                batch_size,
+                self.config.num_bursts,
+                params["pci"],
+                params["ssb_index"],
+                self.device,
+            ).to(device=self.device, dtype=torch.complex64)
         else:
-            params_list = [
-                self.sample_params(realization_id=start_id + offset)
-                for offset in range(num_realizations)
-            ]
-        h_clean_all = self._generate_channels_batched(
-            params_list=params_list,
-            batch_size=batch_size,
+            tx_grid = generate_default_tx_grid_batch(
+                batch_size,
+                self.config.num_bursts,
+                params["pci"],
+                params["ssb_index"],
+                device=self.device,
+                generator=gen,
+            )
+
+        if self.config.domain == "ofdm":
+            rx, h_true, nv_true, ds_actual = self._run_ofdm_domain(params, tx_grid, batch_size)
+        else:
+            rx, h_true, nv_true, ds_actual = self._run_time_domain(params, tx_grid, batch_size, gen)
+
+        return SSBChannelBatch(
+            rx=rx,
+            h_true=h_true,
+            tx_grid=tx_grid,
+            nv_true=nv_true,
+            pci=params["pci"],
+            ssb_index=params["ssb_index"],
+            realization_id=params["realization_id"],
+            snr_db=params["snr_db"],
+            delay_spread_ns=ds_actual,
+            doppler_hz=params["doppler_hz"],
+            ue_speed_mps=params["ue_speed_mps"],
+            cfo_hz=params["cfo_hz"],
+            sto_samples=params["sto_samples"],
+            channel_model=params["model_names"],
+            meta={
+                "domain": self.config.domain,
+                "carrier_frequency_hz": self.config.carrier_frequency_hz,
+                "num_bursts": self.config.num_bursts,
+                "num_rx_ant": self.config.num_rx_ant,
+                "num_tx_ant": self.config.num_tx_ant,
+                "seed": eff_seed,
+            },
         )
 
-        samples: List[RealizationSample] = []
-        for idx, sample_params in enumerate(params_list):
-            if tx_grid_fn is not None:
-                tx_arr = np.asarray(tx_grid_fn(sample_params), dtype=np.complex64)
-            else:
-                tx_arr = generate_default_tx_grid(
-                    num_subcarriers=cfg.num_ssb_subcarriers,
-                    num_symbols=cfg.num_ssb_symbols,
-                    rng=self.rng,
-                )
 
-            if tx_arr.shape == (cfg.num_ssb_subcarriers, cfg.num_ssb_symbols):
-                tx_broadcast = np.broadcast_to(
-                    tx_arr[None, :, :],
-                    (cfg.num_bursts, cfg.num_ssb_subcarriers, cfg.num_ssb_symbols),
-                )
-            elif tx_arr.shape == (
-                cfg.num_bursts,
-                cfg.num_ssb_subcarriers,
-                cfg.num_ssb_symbols,
-            ):
-                tx_broadcast = tx_arr
-            else:
-                raise ValueError(
-                    f"tx_grid must have shape {(cfg.num_ssb_subcarriers, cfg.num_ssb_symbols)} "
-                    f"or {(cfg.num_bursts, cfg.num_ssb_subcarriers, cfg.num_ssb_symbols)}, "
-                    f"got {tx_arr.shape}"
-                )
-
-            h_clean = h_clean_all[idx]
-            tx_power = float(np.mean(np.abs(tx_broadcast) ** 2))
-            if tx_power <= 0.0:
-                raise ValueError("tx_grid must have positive average power.")
-            nv_base = float(tx_power * (10.0 ** (-sample_params.snr_db / 10.0)))
-
-            if cfg.rf_impairments:
-                h_true, rx, nv_true = self._apply_rf_impairments(
-                    h_clean=h_clean,
-                    tx_broadcast=tx_broadcast,
-                    nv_base=nv_base,
-                    params=sample_params,
-                )
-            else:
-                noise_std = math.sqrt(nv_base / 2.0)
-                noise = (
-                    self.rng.standard_normal(h_clean.shape)
-                    + 1j * self.rng.standard_normal(h_clean.shape)
-                ).astype(np.complex64) * np.float32(noise_std)
-                h_true = h_clean
-                rx = (h_true * tx_broadcast + noise).astype(np.complex64)
-                nv_true = nv_base
-
-            samples.append(
-                RealizationSample(
-                    rx=rx,
-                    h_true=h_true,
-                    tx_grid=tx_arr,
-                    nv_true=nv_true,
-                    params=sample_params,
-                )
-            )
-        return samples
+def generate_channel_batch(
+    config: Union[ChannelConfig, Mapping[str, Any]],
+    batch_size: int,
+    **kwargs: Any,
+) -> SSBChannelBatch:
+    """Convenience wrapper to generate a single batch from a config."""
+    cfg = config if isinstance(config, ChannelConfig) else ChannelConfig.from_dict(config)
+    gen = SionnaSSBChannelGenerator(cfg)
+    return gen.generate_batch(batch_size, **kwargs)
 
 
 __all__ = [
-    "SPEED_OF_LIGHT_MPS",
-    "SUPPORTED_CHANNEL_MODELS",
     "ChannelConfig",
-    "RealizationParams",
-    "RealizationSample",
+    "RealizationBatch",
+    "SSBChannelBatch",
+    "SSB_NUM_SUBCARRIERS",
+    "SSB_NUM_SYMBOLS",
+    "SUPPORTED_CDL_MODELS",
+    "SUPPORTED_CHANNEL_MODELS",
+    "SUPPORTED_SYSTEM_MODELS",
+    "SUPPORTED_TDL_MODELS",
     "SionnaSSBChannelGenerator",
-    "doppler_hz_to_speed_mps",
-    "generate_default_tx_grid",
-    "quantize_doppler_adaptive",
+    "generate_channel_batch",
+    "generate_default_tx_grid_batch",
 ]

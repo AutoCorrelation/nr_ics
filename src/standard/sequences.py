@@ -1,393 +1,420 @@
-"""3GPP TS 38.211 / TS 38.213 SSB synchronization, PBCH DM-RS sequences, and RE mappings.
-
-Implements exact 3GPP NR specifications without simplification:
-- Gold pseudo-random sequence generator (TS 38.211 Sec. 5.2.1)
-- Primary Synchronization Signal (PSS) m-sequence (TS 38.211 Sec. 7.4.2.2)
-- Secondary Synchronization Signal (SSS) m-sequence (TS 38.211 Sec. 7.4.2.3)
-- PBCH DM-RS QPSK Gold sequence (TS 38.211 Sec. 7.4.1.4.1)
-- SS/PBCH block 240x4 RE index mapping (TS 38.211 Table 7.4.3.1-1)
-- Case C (30 kHz SCS) SS/PBCH block start symbol lookup (TS 38.213 Sec. 4.1)
-"""
+"""3GPP TS 38.211 / TS 38.213 SSB, PBCH, and DM-RS sequences and grid mapping on PyTorch."""
 
 from __future__ import annotations
 
-import numpy as np
+import math
+from typing import Dict, Optional, Sequence, Tuple, Union
 
-SSB_NUM_SUBCARRIERS: int = 240
-SSB_NUM_SYMBOLS: int = 4
-PSS_LENGTH: int = 127
-SSS_LENGTH: int = 127
-PBCH_DMRS_LENGTH: int = 144
-PBCH_NUM_RE: int = 432
-SSB_GUARD_NUM_RE: int = 130
+import torch
 
-_GOLD_NC: int = 1600
-_INV_SQRT2: float = 1.0 / np.sqrt(2.0)
+from src.utils.device import resolve_device
+
+# SSB dimensions per 3GPP TS 38.211 Sec. 7.4.3.1
+NUM_SSB_SUBCARRIERS = 240
+NUM_SSB_SYMBOLS = 4
+NUM_PSS_RES = 127
+NUM_SSS_RES = 127
+NUM_ZERO_RES = 130
+NUM_PBCH_DMRS_RES = 144
+NUM_PBCH_DATA_RES = 432
+
+_GOLD_NC = 1600
 
 
 def _validate_pci(pci: int) -> int:
-    if isinstance(pci, bool) or not isinstance(pci, (int, np.integer)):
-        raise TypeError(f"pci must be an integer, got {type(pci).__name__}")
     pci_int = int(pci)
     if not (0 <= pci_int <= 1007):
-        raise ValueError(f"pci must be in [0, 1007], got {pci_int}")
+        raise ValueError(f"Physical Cell ID (pci) must be in [0, 1007], got {pci}.")
     return pci_int
 
 
-def _validate_nid2(nid2: int) -> int:
-    if isinstance(nid2, bool) or not isinstance(nid2, (int, np.integer)):
-        raise TypeError(f"nid2 must be an integer, got {type(nid2).__name__}")
+def _validate_ssb_params(ssb_index: int, l_max: int, n_hf: int) -> Tuple[int, int, int]:
+    l_max_int = int(l_max)
+    if l_max_int not in (4, 8, 64):
+        raise ValueError(f"l_max must be one of {{4, 8, 64}}, got {l_max}.")
+    ssb_idx_int = int(ssb_index)
+    if not (0 <= ssb_idx_int < l_max_int):
+        raise ValueError(f"ssb_index must be in [0, {l_max_int - 1}] for l_max={l_max_int}, got {ssb_index}.")
+    n_hf_int = int(n_hf)
+    if n_hf_int not in (0, 1):
+        raise ValueError(f"n_hf must be 0 or 1, got {n_hf}.")
+    return ssb_idx_int, l_max_int, n_hf_int
+
+
+def compute_i_ssb_bar(ssb_index: int, l_max: int = 8, n_hf: int = 0) -> int:
+    """Compute $\\bar{i}_{SSB}$ per 3GPP TS 38.211 Sec. 7.4.1.4.1."""
+    ssb_idx_int, l_max_int, n_hf_int = _validate_ssb_params(ssb_index, l_max, n_hf)
+    if l_max_int == 4:
+        return (ssb_idx_int & 0x3) + 4 * n_hf_int
+    return ssb_idx_int & 0x7
+
+
+def gold_sequence_batch(
+    length: int,
+    c_init: Union[torch.Tensor, Sequence[int]],
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.int64,
+) -> torch.Tensor:
+    """Generate batched 3GPP TS 38.211 Sec. 5.2.1 Gold sequences ``c(n)``.
+
+    Parameters
+    ----------
+    length:
+        Number of output bits per sequence.
+    c_init:
+        1D sequence or tensor of 31-bit initialization integers, shape ``[B]``.
+    device:
+        Target PyTorch/Sionna device (``None`` or ``"auto"`` uses ``resolve_device``).
+    dtype:
+        Output tensor dtype (default ``torch.int64``).
+
+    Returns
+    -------
+    torch.Tensor
+        Binary tensor of shape ``[B, length]``.
+    """
+    if length < 0:
+        raise ValueError(f"length must be non-negative, got {length}.")
+    dev = resolve_device(device)
+
+    if isinstance(c_init, torch.Tensor):
+        c_init_t = c_init.to(device=dev, dtype=torch.int64).reshape(-1)
+    else:
+        c_init_t = torch.tensor(list(c_init), device=dev, dtype=torch.int64).reshape(-1)
+
+    batch_size = int(c_init_t.shape[0])
+    if length == 0:
+        return torch.empty((batch_size, 0), device=dev, dtype=dtype)
+
+    total_len = _GOLD_NC + length
+    buf_len = max(total_len, 31)
+
+    # x1 is independent of c_init: x1(0)=1, x1(1..30)=0
+    x1 = torch.zeros(buf_len, device=dev, dtype=torch.uint8)
+    x1[0] = 1
+    for t in range(31, total_len, 28):
+        end = min(t + 28, total_len)
+        span = end - t
+        x1[t:end] = x1[t - 28 : t - 28 + span] ^ x1[t - 31 : t - 31 + span]
+
+    # x2 initialized from bits 0..30 of c_init
+    x2 = torch.zeros((batch_size, buf_len), device=dev, dtype=torch.uint8)
+    shifts = torch.arange(31, device=dev, dtype=torch.int64)
+    x2[:, :31] = ((c_init_t.unsqueeze(1) >> shifts.unsqueeze(0)) & 1).to(torch.uint8)
+
+    for t in range(31, total_len, 28):
+        end = min(t + 28, total_len)
+        span = end - t
+        x2[:, t:end] = (
+            x2[:, t - 28 : t - 28 + span]
+            ^ x2[:, t - 29 : t - 29 + span]
+            ^ x2[:, t - 30 : t - 30 + span]
+            ^ x2[:, t - 31 : t - 31 + span]
+        )
+
+    c = x1[_GOLD_NC:total_len].unsqueeze(0) ^ x2[:, _GOLD_NC:total_len]
+    return c.to(dtype=dtype)
+
+
+def gold_sequence(
+    length: int,
+    c_init: int,
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.int64,
+) -> torch.Tensor:
+    """Generate a single 3GPP TS 38.211 Sec. 5.2.1 Gold sequence of shape ``[length]``."""
+    return gold_sequence_batch(length=length, c_init=[int(c_init)], device=device, dtype=dtype)[0]
+
+
+def pss_sequence(
+    nid2: int,
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.complex64,
+) -> torch.Tensor:
+    """Generate 3GPP TS 38.211 Sec. 7.4.2.2 PSS sequence of length 127.
+
+    Parameters
+    ----------
+    nid2:
+        Sector ID ``N_ID^(2) in {0, 1, 2}``.
+    """
     nid2_int = int(nid2)
     if nid2_int not in (0, 1, 2):
-        raise ValueError(f"nid2 must be in {{0, 1, 2}}, got {nid2_int}")
-    return nid2_int
+        raise ValueError(f"nid2 must be in {{0, 1, 2}}, got {nid2}.")
+    dev = resolve_device(device)
+
+    # x(i+7) = (x(i+4) + x(i)) mod 2, [x(6)..x(0)] = [1, 1, 1, 0, 1, 1, 0]
+    x = [0, 1, 1, 0, 1, 1, 1] + [0] * 120
+    for i in range(120):
+        x[i + 7] = (x[i + 4] + x[i]) & 1
+
+    x_t = torch.tensor(x, device=dev, dtype=torch.float32)
+    n = torch.arange(NUM_PSS_RES, device=dev, dtype=torch.int64)
+    m = (n + 43 * nid2_int) % 127
+    d_pss = 1.0 - 2.0 * x_t[m]
+    return d_pss.to(dtype=dtype)
 
 
-def _validate_i_bar_ssb(i_bar_ssb: int) -> int:
-    if isinstance(i_bar_ssb, bool) or not isinstance(i_bar_ssb, (int, np.integer)):
-        raise TypeError(f"i_bar_ssb must be an integer, got {type(i_bar_ssb).__name__}")
-    val = int(i_bar_ssb)
-    if not (0 <= val <= 7):
-        raise ValueError(f"i_bar_ssb must be in [0, 7], got {val}")
-    return val
-
-
-def gold_sequence(c_init: int, length: int) -> np.ndarray:
-    """Generate 3GPP NR length-31 Gold pseudo-random bit sequence.
-
-    Reference: 3GPP TS 38.211 Section 5.2.1.
-
-    Parameters
-    ----------
-    c_init : int
-        31-bit initialization value (0 <= c_init < 2**31).
-    length : int
-        Number of output bits to generate (>= 0).
-
-    Returns
-    -------
-    np.ndarray
-        1-D uint8 array of shape ``(length,)`` with values in ``{0, 1}``.
-    """
-    if isinstance(c_init, bool) or not isinstance(c_init, (int, np.integer)):
-        raise TypeError(f"c_init must be an integer, got {type(c_init).__name__}")
-    if isinstance(length, bool) or not isinstance(length, (int, np.integer)):
-        raise TypeError(f"length must be an integer, got {type(length).__name__}")
-    c_init_int = int(c_init)
-    length_int = int(length)
-    if not (0 <= c_init_int < (1 << 31)):
-        raise ValueError(f"c_init must be in [0, 2^31 - 1], got {c_init_int}")
-    if length_int < 0:
-        raise ValueError(f"length must be non-negative, got {length_int}")
-    if length_int == 0:
-        return np.empty(0, dtype=np.uint8)
-
-    total = _GOLD_NC + length_int
-    x1 = np.zeros(total + 31, dtype=np.uint8)
-    x2 = np.zeros(total + 31, dtype=np.uint8)
-
-    x1[0] = 1
-    for i in range(31):
-        x2[i] = (c_init_int >> i) & 1
-
-    for n in range(total):
-        x1[n + 31] = x1[n + 3] ^ x1[n]
-        x2[n + 31] = x2[n + 3] ^ x2[n + 2] ^ x2[n + 1] ^ x2[n]
-
-    c = (x1[_GOLD_NC : _GOLD_NC + length_int] ^ x2[_GOLD_NC : _GOLD_NC + length_int]).astype(
-        np.uint8
-    )
-    return c
-
-
-def pss_sequence(nid2: int) -> np.ndarray:
-    """Generate 3GPP NR Primary Synchronization Signal (PSS) sequence.
-
-    Reference: 3GPP TS 38.211 Section 7.4.2.2.1.
-
-    Parameters
-    ----------
-    nid2 : int
-        Physical-layer cell identity group sector index in ``{0, 1, 2}``.
-
-    Returns
-    -------
-    np.ndarray
-        Real BPSK sequence of shape ``(127,)``, dtype ``float64``, values in ``{-1.0, +1.0}``.
-    """
-    nid2_int = _validate_nid2(nid2)
-
-    x = np.zeros(PSS_LENGTH, dtype=np.uint8)
-    # [x(6), x(5), x(4), x(3), x(2), x(1), x(0)] = [1, 1, 1, 0, 1, 1, 0]
-    x[:7] = np.array([0, 1, 1, 0, 1, 1, 1], dtype=np.uint8)
-    for i in range(PSS_LENGTH - 7):
-        x[i + 7] = x[i + 4] ^ x[i]
-
-    n = np.arange(PSS_LENGTH, dtype=np.int64)
-    m = (n + 43 * nid2_int) % PSS_LENGTH
-    return (1.0 - 2.0 * x[m].astype(np.float64))
-
-
-def sss_sequence(pci: int) -> np.ndarray:
-    """Generate 3GPP NR Secondary Synchronization Signal (SSS) sequence.
-
-    Reference: 3GPP TS 38.211 Section 7.4.2.3.1.
-
-    Parameters
-    ----------
-    pci : int
-        Physical-layer cell identity ``N_ID^cell`` in ``[0, 1007]``.
-
-    Returns
-    -------
-    np.ndarray
-        Real BPSK sequence of shape ``(127,)``, dtype ``float64``, values in ``{-1.0, +1.0}``.
-    """
+def sss_sequence(
+    pci: int,
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.complex64,
+) -> torch.Tensor:
+    """Generate 3GPP TS 38.211 Sec. 7.4.2.3 SSS sequence of length 127."""
     pci_int = _validate_pci(pci)
     nid1 = pci_int // 3
     nid2 = pci_int % 3
+    dev = resolve_device(device)
+
+    x0 = [1, 0, 0, 0, 0, 0, 0] + [0] * 120
+    x1 = [1, 0, 0, 0, 0, 0, 0] + [0] * 120
+    for i in range(120):
+        x0[i + 7] = (x0[i + 4] + x0[i]) & 1
+        x1[i + 7] = (x1[i + 1] + x1[i]) & 1
+
+    x0_t = torch.tensor(x0, device=dev, dtype=torch.float32)
+    x1_t = torch.tensor(x1, device=dev, dtype=torch.float32)
 
     m0 = 15 * (nid1 // 112) + 5 * nid2
     m1 = nid1 % 112
+    n = torch.arange(NUM_SSS_RES, device=dev, dtype=torch.int64)
 
-    x0 = np.zeros(SSS_LENGTH, dtype=np.uint8)
-    x1 = np.zeros(SSS_LENGTH, dtype=np.uint8)
-    # [x0(6)..x0(0)] = [0, 0, 0, 0, 0, 0, 1]
-    # [x1(6)..x1(0)] = [0, 0, 0, 0, 0, 0, 1]
-    x0[0] = 1
-    x1[0] = 1
-    for i in range(SSS_LENGTH - 7):
-        x0[i + 7] = x0[i + 4] ^ x0[i]
-        x1[i + 7] = x1[i + 1] ^ x1[i]
-
-    n = np.arange(SSS_LENGTH, dtype=np.int64)
-    d0 = 1.0 - 2.0 * x0[(n + m0) % SSS_LENGTH].astype(np.float64)
-    d1 = 1.0 - 2.0 * x1[(n + m1) % SSS_LENGTH].astype(np.float64)
-    return d0 * d1
+    d_sss = (1.0 - 2.0 * x0_t[(n + m0) % 127]) * (1.0 - 2.0 * x1_t[(n + m1) % 127])
+    return d_sss.to(dtype=dtype)
 
 
-def pbch_dmrs_sequence(pci: int, i_bar_ssb: int) -> np.ndarray:
-    """Generate 3GPP NR PBCH DM-RS QPSK reference sequence.
-
-    Reference: 3GPP TS 38.211 Section 7.4.1.4.1.
-
-    Parameters
-    ----------
-    pci : int
-        Physical-layer cell identity ``N_ID^cell`` in ``[0, 1007]``.
-    i_bar_ssb : int
-        PBCH DM-RS time index ``i_bar_SSB`` in ``[0, 7]``:
-        for ``L_max = 4``, ``i_bar_ssb = i_ssb + 4 * n_hf``;
-        for ``L_max = 8`` or ``64``, ``i_bar_ssb = i_ssb mod 8``.
-
-    Returns
-    -------
-    np.ndarray
-        Complex QPSK sequence of shape ``(144,)``, dtype ``complex128``, unit magnitude per RE.
-    """
+def pbch_dmrs_c_init(pci: int, ssb_index: int = 0, l_max: int = 8, n_hf: int = 0) -> int:
+    """Compute PBCH DM-RS PRNG initialization ``c_init`` per TS 38.211 Sec. 7.4.1.4.1."""
     pci_int = _validate_pci(pci)
-    ibar = _validate_i_bar_ssb(i_bar_ssb)
-
-    c_init = (1 << 11) * (ibar + 1) * ((pci_int // 4) + 1) + (1 << 6) * (ibar + 1) + (pci_int % 4)
-    c = gold_sequence(c_init, 2 * PBCH_DMRS_LENGTH)
-    real = 1.0 - 2.0 * c[0::2].astype(np.float64)
-    imag = 1.0 - 2.0 * c[1::2].astype(np.float64)
-    return _INV_SQRT2 * (real + 1j * imag)
-
-
-def pss_indices() -> tuple[np.ndarray, np.ndarray]:
-    """Return 0-based ``(k, l)`` subcarrier and OFDM symbol indices for PSS in the 240x4 SSB.
-
-    Reference: 3GPP TS 38.211 Table 7.4.3.1-1 (l = 0, k = 56..182, 127 REs).
-    """
-    k = np.arange(56, 183, dtype=np.int64)
-    l = np.zeros(PSS_LENGTH, dtype=np.int64)
-    return k, l
-
-
-def sss_indices() -> tuple[np.ndarray, np.ndarray]:
-    """Return 0-based ``(k, l)`` subcarrier and OFDM symbol indices for SSS in the 240x4 SSB.
-
-    Reference: 3GPP TS 38.211 Table 7.4.3.1-1 (l = 2, k = 56..182, 127 REs).
-    """
-    k = np.arange(56, 183, dtype=np.int64)
-    l = np.full(SSS_LENGTH, 2, dtype=np.int64)
-    return k, l
-
-
-def pbch_dmrs_indices(pci: int) -> tuple[np.ndarray, np.ndarray]:
-    """Return 0-based ``(k, l)`` indices for PBCH DM-RS in the 240x4 SSB.
-
-    Reference: 3GPP TS 38.211 Table 7.4.3.1-1 and Section 7.4.1.4.2.
-    Ordered by increasing ``k`` first, then increasing ``l`` (144 REs, shifted by ``v = pci % 4``).
-    """
-    pci_int = _validate_pci(pci)
-    v = pci_int % 4
-
-    k_l1 = np.arange(v, 240, 4, dtype=np.int64)
-    k_l2_low = np.arange(v, 48, 4, dtype=np.int64)
-    k_l2_high = np.arange(192 + v, 240, 4, dtype=np.int64)
-    k_l2 = np.concatenate([k_l2_low, k_l2_high])
-    k_l3 = np.arange(v, 240, 4, dtype=np.int64)
-
-    k = np.concatenate([k_l1, k_l2, k_l3])
-    l = np.concatenate(
-        [
-            np.full(k_l1.size, 1, dtype=np.int64),
-            np.full(k_l2.size, 2, dtype=np.int64),
-            np.full(k_l3.size, 3, dtype=np.int64),
-        ]
+    i_ssb_bar = compute_i_ssb_bar(ssb_index, l_max=l_max, n_hf=n_hf)
+    return (
+        (1 << 11) * (i_ssb_bar + 1) * ((pci_int // 4) + 1)
+        + (1 << 6) * (i_ssb_bar + 1)
+        + (pci_int % 4)
     )
-    return k, l
 
 
-def pbch_indices(pci: int) -> tuple[np.ndarray, np.ndarray]:
-    """Return 0-based ``(k, l)`` indices for PBCH data REs in the 240x4 SSB.
-
-    Reference: 3GPP TS 38.211 Table 7.4.3.1-1 and Section 7.3.3.3.
-    Ordered by increasing ``k`` first, then increasing ``l`` (432 REs, excluding DM-RS at ``k % 4 == pci % 4``).
-    """
-    pci_int = _validate_pci(pci)
-    v = pci_int % 4
-
-    all_l1 = np.arange(0, 240, dtype=np.int64)
-    all_l2 = np.concatenate([np.arange(0, 48, dtype=np.int64), np.arange(192, 240, dtype=np.int64)])
-    all_l3 = np.arange(0, 240, dtype=np.int64)
-
-    k_l1 = all_l1[all_l1 % 4 != v]
-    k_l2 = all_l2[all_l2 % 4 != v]
-    k_l3 = all_l3[all_l3 % 4 != v]
-
-    k = np.concatenate([k_l1, k_l2, k_l3])
-    l = np.concatenate(
-        [
-            np.full(k_l1.size, 1, dtype=np.int64),
-            np.full(k_l2.size, 2, dtype=np.int64),
-            np.full(k_l3.size, 3, dtype=np.int64),
-        ]
-    )
-    return k, l
-
-
-def guard_indices() -> tuple[np.ndarray, np.ndarray]:
-    """Return 0-based ``(k, l)`` indices for zero-padded guard/unused REs in the 240x4 SSB.
-
-    Reference: 3GPP TS 38.211 Table 7.4.3.1-1:
-    - l = 0: k in 0..55, 183..239 (113 REs)
-    - l = 2: k in 48..55, 183..191 (17 REs)
-    Total = 130 REs.
-    """
-    k_l0 = np.concatenate([np.arange(0, 56, dtype=np.int64), np.arange(183, 240, dtype=np.int64)])
-    k_l2 = np.concatenate([np.arange(48, 56, dtype=np.int64), np.arange(183, 192, dtype=np.int64)])
-    k = np.concatenate([k_l0, k_l2])
-    l = np.concatenate(
-        [
-            np.zeros(k_l0.size, dtype=np.int64),
-            np.full(k_l2.size, 2, dtype=np.int64),
-        ]
-    )
-    return k, l
-
-
-def ssb_indices_linear(k: np.ndarray, l: np.ndarray, one_based: bool = False) -> np.ndarray:
-    """Convert ``(k, l)`` SSB indices into column-major linear indices on the 240x4 grid.
-
-    Matches MATLAB's column-major indexing (``l * 240 + k + 1`` when ``one_based=True``).
-    """
-    lin = np.asarray(l, dtype=np.int64) * SSB_NUM_SUBCARRIERS + np.asarray(k, dtype=np.int64)
-    return lin + 1 if one_based else lin
-
-
-def ssb_resource_grid_masks(pci: int) -> dict[str, np.ndarray]:
-    """Return boolean masks of shape ``(240, 4)`` partitioning the SSB resource grid.
-
-    Keys: ``'pss'``, ``'sss'``, ``'dmrs'``, ``'pbch'``, ``'guard'``.
-    """
-    _validate_pci(pci)
-    masks: dict[str, np.ndarray] = {}
-    for name, (k, l) in (
-        ("pss", pss_indices()),
-        ("sss", sss_indices()),
-        ("dmrs", pbch_dmrs_indices(pci)),
-        ("pbch", pbch_indices(pci)),
-        ("guard", guard_indices()),
-    ):
-        mask = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=bool)
-        mask[k, l] = True
-        masks[name] = mask
-    return masks
-
-
-def build_ssb_grid(
+def pbch_dmrs_sequence(
     pci: int,
-    i_bar_ssb: int,
-    pbch_symbols: np.ndarray | None = None,
-) -> np.ndarray:
-    """Build a 240x4 complex128 SS/PBCH block resource grid.
+    ssb_index: int = 0,
+    l_max: int = 8,
+    n_hf: int = 0,
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.complex64,
+) -> torch.Tensor:
+    """Generate 3GPP TS 38.211 Sec. 7.4.1.4.1 PBCH DM-RS sequence of length 144."""
+    c_init = pbch_dmrs_c_init(pci=pci, ssb_index=ssb_index, l_max=l_max, n_hf=n_hf)
+    c = gold_sequence(2 * NUM_PBCH_DMRS_RES, c_init=c_init, device=device, dtype=torch.float32)
+    real = (1.0 - 2.0 * c[0::2]) / math.sqrt(2.0)
+    imag = (1.0 - 2.0 * c[1::2]) / math.sqrt(2.0)
+    return torch.complex(real, imag).to(dtype=dtype)
 
-    Parameters
-    ----------
-    pci : int
-        Physical-layer cell identity in ``[0, 1007]``.
-    i_bar_ssb : int
-        PBCH DM-RS time index in ``[0, 7]``.
-    pbch_symbols : np.ndarray | None, optional
-        432 complex PBCH modulation symbols. If ``None``, PBCH data REs remain zero.
 
-    Returns
-    -------
-    np.ndarray
-        Complex resource grid of shape ``(240, 4)``, dtype ``complex128``.
+def pbch_dmrs_sequence_batch(
+    pci: Union[int, torch.Tensor, Sequence[int]],
+    ssb_index: Union[int, torch.Tensor, Sequence[int]] = 0,
+    l_max: int = 8,
+    n_hf: Union[int, torch.Tensor, Sequence[int]] = 0,
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.complex64,
+) -> torch.Tensor:
+    """Generate batched PBCH DM-RS sequences of shape ``[B, 144]``."""
+    dev = resolve_device(device)
+    if isinstance(pci, int) and isinstance(ssb_index, int) and isinstance(n_hf, int):
+        return pbch_dmrs_sequence(pci, ssb_index, l_max=l_max, n_hf=n_hf, device=dev, dtype=dtype).unsqueeze(0)
+
+    pci_list = [pci] if isinstance(pci, int) else (pci.tolist() if isinstance(pci, torch.Tensor) else list(pci))
+    ssb_list = (
+        [ssb_index]
+        if isinstance(ssb_index, int)
+        else (ssb_index.tolist() if isinstance(ssb_index, torch.Tensor) else list(ssb_index))
+    )
+    nhf_list = [n_hf] if isinstance(n_hf, int) else (n_hf.tolist() if isinstance(n_hf, torch.Tensor) else list(n_hf))
+
+    batch_size = max(len(pci_list), len(ssb_list), len(nhf_list))
+    if len(pci_list) == 1:
+        pci_list = pci_list * batch_size
+    if len(ssb_list) == 1:
+        ssb_list = ssb_list * batch_size
+    if len(nhf_list) == 1:
+        nhf_list = nhf_list * batch_size
+
+    c_inits = [
+        pbch_dmrs_c_init(int(p), int(s), l_max=l_max, n_hf=int(h))
+        for p, s, h in zip(pci_list, ssb_list, nhf_list)
+    ]
+    c = gold_sequence_batch(2 * NUM_PBCH_DMRS_RES, c_init=c_inits, device=dev, dtype=torch.float32)
+    real = (1.0 - 2.0 * c[:, 0::2]) / math.sqrt(2.0)
+    imag = (1.0 - 2.0 * c[:, 1::2]) / math.sqrt(2.0)
+    return torch.complex(real, imag).to(dtype=dtype)
+
+
+def ssb_re_masks(
+    pci: int,
+    device: Optional[Union[str, torch.device]] = None,
+) -> Dict[str, torch.Tensor]:
+    """Return disjoint boolean RE masks of shape ``[240, 4]`` per TS 38.211 Table 7.4.3.1-1.
+
+    Keys: ``"pss"`` (127), ``"sss"`` (127), ``"zero"`` (130), ``"dmrs"`` (144), ``"pbch"`` (432).
     """
     pci_int = _validate_pci(pci)
-    ibar = _validate_i_bar_ssb(i_bar_ssb)
+    v = pci_int % 4
+    dev = resolve_device(device)
 
-    grid = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.complex128)
+    pss_mask = torch.zeros((NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS), device=dev, dtype=torch.bool)
+    sss_mask = torch.zeros_like(pss_mask)
+    zero_mask = torch.zeros_like(pss_mask)
+    dmrs_mask = torch.zeros_like(pss_mask)
+    pbch_mask = torch.zeros_like(pss_mask)
 
-    k_pss, l_pss = pss_indices()
-    grid[k_pss, l_pss] = pss_sequence(pci_int % 3)
+    # Symbol 0: PSS [56..182], Zero [0..55, 183..239]
+    pss_mask[56:183, 0] = True
+    zero_mask[0:56, 0] = True
+    zero_mask[183:240, 0] = True
 
-    k_sss, l_sss = sss_indices()
-    grid[k_sss, l_sss] = sss_sequence(pci_int)
+    # Symbol 2: SSS [56..182], Zero [48..55, 183..191]
+    sss_mask[56:183, 2] = True
+    zero_mask[48:56, 2] = True
+    zero_mask[183:192, 2] = True
 
-    k_dmrs, l_dmrs = pbch_dmrs_indices(pci_int)
-    grid[k_dmrs, l_dmrs] = pbch_dmrs_sequence(pci_int, ibar)
+    # PBCH + DM-RS region:
+    # l=1: k in [0..239], l=2: k in [0..47, 192..239], l=3: k in [0..239]
+    pbch_dmrs_region = torch.zeros_like(pss_mask)
+    pbch_dmrs_region[:, 1] = True
+    pbch_dmrs_region[0:48, 2] = True
+    pbch_dmrs_region[192:240, 2] = True
+    pbch_dmrs_region[:, 3] = True
 
-    if pbch_symbols is not None:
-        pbch_arr = np.asarray(pbch_symbols, dtype=np.complex128)
-        if pbch_arr.shape != (PBCH_NUM_RE,):
-            raise ValueError(
-                f"pbch_symbols must have shape ({PBCH_NUM_RE},), got {pbch_arr.shape}"
-            )
-        k_pbch, l_pbch = pbch_indices(pci_int)
-        grid[k_pbch, l_pbch] = pbch_arr
+    k_idx = torch.arange(NUM_SSB_SUBCARRIERS, device=dev).unsqueeze(1)
+    is_dmrs_sc = (k_idx % 4) == v
+    dmrs_mask = pbch_dmrs_region & is_dmrs_sc
+    pbch_mask = pbch_dmrs_region & (~is_dmrs_sc)
 
+    return {
+        "pss": pss_mask,
+        "sss": sss_mask,
+        "zero": zero_mask,
+        "dmrs": dmrs_mask,
+        "pbch": pbch_mask,
+    }
+
+
+def ssb_re_indices(
+    pci: int,
+    device: Optional[Union[str, torch.device]] = None,
+) -> Dict[str, Tuple[torch.Tensor, torch.Tensor]]:
+    """Return ``(k_indices, l_indices)`` in frequency-first (``l`` outer, ``k`` inner) order."""
+    masks = ssb_re_masks(pci=pci, device=device)
+    indices: Dict[str, Tuple[torch.Tensor, torch.Tensor]] = {}
+    for name, mask in masks.items():
+        # Transpose to [4, 240] so nonzero() enumerates l=0..3 outer, k=0..239 inner
+        l_idx, k_idx = torch.nonzero(mask.T, as_tuple=True)
+        indices[name] = (k_idx, l_idx)
+    return indices
+
+
+def map_ssb_grid_batch(
+    pci: int,
+    pbch_symbols: torch.Tensor,
+    ssb_index: Union[int, torch.Tensor, Sequence[int]] = 0,
+    l_max: int = 8,
+    n_hf: Union[int, torch.Tensor, Sequence[int]] = 0,
+    beta_pss: float = 1.0,
+    beta_sss: float = 1.0,
+    beta_dmrs: float = 1.0,
+    beta_pbch: float = 1.0,
+) -> torch.Tensor:
+    """Map PSS, SSS, PBCH DM-RS, and PBCH QPSK symbols into batched SSB grids ``[B, 240, 4]``."""
+    pci_int = _validate_pci(pci)
+    if pbch_symbols.ndim != 2 or pbch_symbols.shape[1] != NUM_PBCH_DATA_RES:
+        raise ValueError(
+            f"pbch_symbols must have shape [B, {NUM_PBCH_DATA_RES}], got {tuple(pbch_symbols.shape)}."
+        )
+
+    dev = pbch_symbols.device
+    batch_size = pbch_symbols.shape[0]
+    grid = torch.zeros(
+        (batch_size, NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS),
+        device=dev,
+        dtype=torch.complex64,
+    )
+
+    idx = ssb_re_indices(pci=pci_int, device=dev)
+    pss = pss_sequence(nid2=pci_int % 3, device=dev, dtype=torch.complex64) * beta_pss
+    sss = sss_sequence(pci=pci_int, device=dev, dtype=torch.complex64) * beta_sss
+    dmrs = (
+        pbch_dmrs_sequence_batch(
+            pci=pci_int,
+            ssb_index=ssb_index,
+            l_max=l_max,
+            n_hf=n_hf,
+            device=dev,
+            dtype=torch.complex64,
+        )
+        * beta_dmrs
+    )
+    if dmrs.shape[0] == 1 and batch_size > 1:
+        dmrs = dmrs.expand(batch_size, -1)
+
+    k_pss, l_pss = idx["pss"]
+    k_sss, l_sss = idx["sss"]
+    k_dmrs, l_dmrs = idx["dmrs"]
+    k_pbch, l_pbch = idx["pbch"]
+
+    grid[:, k_pss, l_pss] = pss.unsqueeze(0)
+    grid[:, k_sss, l_sss] = sss.unsqueeze(0)
+    grid[:, k_dmrs, l_dmrs] = dmrs
+    grid[:, k_pbch, l_pbch] = pbch_symbols.to(dtype=torch.complex64) * beta_pbch
     return grid
 
 
-def ssb_case_c_start_symbols(l_max: int = 8) -> tuple[int, ...]:
-    """Return candidate SS/PBCH block start OFDM symbol indices for Case C (30 kHz SCS).
+def map_ssb_grid(
+    pci: int,
+    pbch_symbols: torch.Tensor,
+    ssb_index: int = 0,
+    l_max: int = 8,
+    n_hf: int = 0,
+    beta_pss: float = 1.0,
+    beta_sss: float = 1.0,
+    beta_dmrs: float = 1.0,
+    beta_pbch: float = 1.0,
+) -> torch.Tensor:
+    """Map a single SSB into a ``[240, 4]`` complex64 resource grid."""
+    if pbch_symbols.ndim != 1 or pbch_symbols.shape[0] != NUM_PBCH_DATA_RES:
+        raise ValueError(
+            f"pbch_symbols must have shape [{NUM_PBCH_DATA_RES}], got {tuple(pbch_symbols.shape)}."
+        )
+    return map_ssb_grid_batch(
+        pci=pci,
+        pbch_symbols=pbch_symbols.unsqueeze(0),
+        ssb_index=ssb_index,
+        l_max=l_max,
+        n_hf=n_hf,
+        beta_pss=beta_pss,
+        beta_sss=beta_sss,
+        beta_dmrs=beta_dmrs,
+        beta_pbch=beta_pbch,
+    )[0]
 
-    Reference: 3GPP TS 38.213 Section 4.1.
-    Candidate start symbols are ``{2, 8} + 14 * n``:
-    - ``l_max = 4`` (n = 0, 1): ``(2, 8, 16, 22)``
-    - ``l_max = 8`` (n = 0, 1, 2, 3): ``(2, 8, 16, 22, 30, 36, 44, 50)``
-    """
-    if l_max == 4:
-        n_values = range(2)
-    elif l_max == 8:
-        n_values = range(4)
-    else:
-        raise ValueError(f"Case C supports l_max in {{4, 8}}, got {l_max}")
-    return tuple(offset + 14 * n for n in n_values for offset in (2, 8))
 
-
-def ssb_case_c_start_symbol(ssb_index: int, l_max: int = 8) -> int:
-    """Return the first OFDM symbol index within a half-frame for Case C SSB ``ssb_index``."""
-    starts = ssb_case_c_start_symbols(l_max=l_max)
-    if isinstance(ssb_index, bool) or not isinstance(ssb_index, (int, np.integer)):
-        raise TypeError(f"ssb_index must be an integer, got {type(ssb_index).__name__}")
-    idx = int(ssb_index)
-    if not (0 <= idx < len(starts)):
-        raise ValueError(f"ssb_index must be in [0, {len(starts) - 1}], got {idx}")
-    return starts[idx]
+__all__ = [
+    "NUM_PBCH_DATA_RES",
+    "NUM_PBCH_DMRS_RES",
+    "NUM_PSS_RES",
+    "NUM_SSB_SUBCARRIERS",
+    "NUM_SSB_SYMBOLS",
+    "NUM_SSS_RES",
+    "NUM_ZERO_RES",
+    "compute_i_ssb_bar",
+    "gold_sequence",
+    "gold_sequence_batch",
+    "map_ssb_grid",
+    "map_ssb_grid_batch",
+    "pbch_dmrs_c_init",
+    "pbch_dmrs_sequence",
+    "pbch_dmrs_sequence_batch",
+    "pss_sequence",
+    "ssb_re_indices",
+    "ssb_re_masks",
+    "sss_sequence",
+]

@@ -1,575 +1,507 @@
-"""3GPP TS 38.212 Sec. 7.1 BCH & TS 38.211 Sec. 7.3.3 PBCH processing.
-
-Implements exact 3GPP NR specifications without simplification:
-- PBCH payload generation & interleaving (TS 38.212 Sec. 7.1.1, Table 7.1.1-1)
-- PBCH payload scrambling (TS 38.212 Sec. 7.1.2)
-- CRC24C attachment & check (TS 38.212 Sec. 7.1.3 & Sec. 5.1)
-- Downlink Polar encoding (N=512, K=56, I_IL=1) & rate matching (E=864, I_BIL=0)
-  (TS 38.212 Sec. 7.1.4, 7.1.5, 5.3.1, 5.4.1)
-- PBCH bit scrambling (TS 38.211 Sec. 7.3.3.1) & QPSK modulation (TS 38.211 Sec. 7.3.3.2)
-- Matching receiver chain: QPSK soft demapping (standard 3GPP LLR = log(P(b=0)/P(b=1))),
-  descrambling, repetition de-rate-matching, Polar SCL decoding (via Sionna PolarSCLDecoder),
-  CRC24C verification, and blind payload descrambling/deinterleaving.
-"""
+"""3GPP TS 38.212 Sec. 7.1 BCH and TS 38.211 Sec. 7.3.3 PBCH processing with Sionna 2.2.1 GPU blocks."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
+from sionna.phy.fec.crc import CRCEncoder
 from sionna.phy.fec.polar import PolarEncoder, PolarSCLDecoder, generate_5g_ranking
+from sionna.phy.mapping import Demapper, Mapper
 
-from src.standard.sequences import _validate_pci, gold_sequence
+from src.standard.sequences import (
+    NUM_PBCH_DATA_RES,
+    _validate_pci,
+    gold_sequence_batch,
+    map_ssb_grid_batch,
+)
+from src.utils.device import resolve_device
 
-MIB_LENGTH: int = 24
-BCH_PAYLOAD_LENGTH: int = 32
-BCH_CRC_LENGTH: int = 24
-BCH_K: int = BCH_PAYLOAD_LENGTH + BCH_CRC_LENGTH  # 56
-BCH_POLAR_N: int = 512
-BCH_E: int = 864
-PBCH_NUM_SYMBOLS: int = 432
+BCH_PAYLOAD_BITS = 32
+BCH_MIB_BITS = 24
+BCH_CRC_BITS = 24
+BCH_K = BCH_PAYLOAD_BITS + BCH_CRC_BITS  # 56
+BCH_N = 512
+BCH_E = 864  # 432 QPSK symbols * 2 bits/symbol
 
-# TS 38.212 Sec. 5.1: g_CRC24C(D) = D^24 + D^23 + D^21 + D^20 + D^17 + D^15
-#                                  + D^13 + D^12 + D^8 + D^4 + D^2 + D + 1
-CRC24C_POLY: int = 0x1B2B117
+# 3GPP TS 38.212 Table 7.1.1-1
+_G_TABLE = (
+    16, 23, 18, 17, 8, 30, 10, 6, 24, 7, 0, 5, 3, 2, 1, 4,
+    9, 11, 12, 13, 14, 15, 19, 20, 21, 22, 25, 26, 27, 28, 29, 31,
+)
 
-# TS 38.212 Table 7.1.1-1: Interleaving pattern G(j) for PBCH payload (32 bits)
-_PBCH_G_TABLE: np.ndarray = np.array(
+# 3GPP TS 38.212 Table 5.3.1.1-1 (K_IL^max = 164)
+_P_IL_MAX_TABLE = (
+    0, 2, 4, 7, 9, 14, 19, 20, 24, 25, 26, 28, 31, 34,
+    42, 45, 49, 50, 51, 53, 54, 56, 58, 59, 61, 62, 65, 66, 67, 69,
+    70, 71, 72, 76, 77, 81, 82, 83, 87, 88, 89, 91, 93, 95, 98, 101,
+    104, 106, 108, 110, 111, 113, 115, 118, 119, 120, 122, 123, 126,
+    127, 129, 132, 134, 138, 139, 140, 1, 3, 5, 8, 10, 15, 21, 27, 29,
+    32, 35, 43, 46, 52, 55, 57, 60, 63, 68, 73, 78, 84, 90, 92, 94, 96,
+    99, 102, 105, 107, 109, 112, 114, 116, 121, 124, 128, 130, 133,
+    135, 141, 6, 11, 16, 22, 30, 33, 36, 44, 47, 64, 74, 79, 85, 97,
+    100, 103, 117, 125, 131, 136, 142, 12, 17, 23, 37, 48, 75, 80, 86,
+    137, 143, 13, 18, 38, 144, 39, 145, 40, 146, 41, 147, 148, 149,
+    150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163,
+)
+_K_IL_MAX = 164
+
+# 3GPP TS 38.212 Table 5.4.1.1.1-1
+_SUBBLOCK_PERM = np.array(
     [
-        16, 23, 18, 17, 8, 30, 10, 6,
-        24, 7, 0, 5, 3, 2, 1, 4,
-        9, 11, 12, 13, 14, 15, 19, 20,
-        21, 22, 25, 26, 27, 28, 29, 31,
+        0, 1, 2, 4, 3, 5, 6, 7, 8, 16, 9, 17, 10, 18, 11, 19,
+        12, 20, 13, 21, 14, 22, 15, 23, 24, 25, 26, 28, 27, 29, 30, 31,
     ],
     dtype=np.int64,
 )
 
-# TS 38.212 Table 5.3.1.1-1: Interleaving pattern Pi_IL^max (K_IL_max = 164)
-_PI_IL_MAX: np.ndarray = np.array(
-    [
-        0, 2, 4, 7, 9, 14, 19, 20, 24, 25, 26, 28, 31, 34, 42, 45, 49, 50, 51, 53,
-        54, 56, 58, 59, 61, 62, 65, 66, 67, 69, 70, 71, 72, 76, 77, 81, 82, 83, 87, 88,
-        89, 91, 93, 95, 98, 101, 104, 106, 108, 110, 111, 113, 115, 118, 119, 120, 122, 123, 126, 127,
-        129, 132, 134, 138, 139, 140, 1, 3, 5, 8, 10, 15, 21, 27, 29, 32, 35, 43, 46, 52,
-        55, 57, 60, 63, 68, 73, 78, 84, 90, 92, 94, 96, 99, 102, 105, 107, 109, 112, 114, 116,
-        121, 124, 128, 130, 133, 135, 141, 6, 11, 16, 22, 30, 33, 36, 44, 47, 64, 74, 79, 85,
-        97, 100, 103, 117, 125, 131, 136, 142, 12, 17, 23, 37, 48, 75, 80, 86, 137, 143, 13, 18,
-        38, 144, 39, 145, 40, 146, 41, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159,
-        160, 161, 162, 163,
-    ],
+# Precomputed 5G Polar ranking & interleaver tables for PBCH (K=56, N=512)
+_BCH_FROZEN_POS, _BCH_INFO_POS = generate_5g_ranking(BCH_K, BCH_N)
+_BCH_IND_IIL = np.array(
+    [p - (_K_IL_MAX - BCH_K) for p in _P_IL_MAX_TABLE if p >= (_K_IL_MAX - BCH_K)],
     dtype=np.int64,
 )
+_BCH_IND_IIL_INV = np.argsort(_BCH_IND_IIL).astype(np.int64)
 
-# TS 38.212 Table 5.4.1.1-1: Sub-block interleaver pattern P(i) (32 sub-blocks)
-_SUBBLOCK_P: np.ndarray = np.array(
-    [
-        0, 1, 2, 4, 3, 5, 6, 7,
-        8, 16, 9, 17, 10, 18, 11, 19,
-        12, 20, 13, 21, 14, 22, 15, 23,
-        24, 25, 26, 28, 27, 29, 30, 31,
-    ],
-    dtype=np.int64,
-)
-
-_INV_SQRT2: float = 1.0 / np.sqrt(2.0)
+_N_IDX = np.arange(BCH_N, dtype=np.int64)
+_BCH_IND_SB = (
+    _SUBBLOCK_PERM[(32 * _N_IDX) // BCH_N] * (BCH_N // 32) + (_N_IDX % (BCH_N // 32))
+).astype(np.int64)
+_BCH_IND_SB_INV = np.argsort(_BCH_IND_SB).astype(np.int64)
 
 
-@dataclass(frozen=True)
-class BCHDecodeResult:
-    """Decoded BCH transport block and timing metadata."""
-
-    mib: np.ndarray
-    sfn_lsb: int
-    hrf: int
-    idx_bits: np.ndarray
-    payload_bits: np.ndarray
-    crc_ok: bool
-
-
-def _as_binary_1d(bits: np.ndarray, expected_len: int, name: str) -> np.ndarray:
-    arr = np.asarray(bits)
-    if arr.ndim != 1 or arr.shape[0] != expected_len:
-        raise ValueError(f"{name} must be a 1-D array of length {expected_len}, got shape {arr.shape}")
-    if not np.all((arr == 0) | (arr == 1)):
-        raise ValueError(f"{name} must contain only binary values 0 and 1")
-    return arr.astype(np.uint8, copy=False)
-
-
-def _validate_l_max(l_max: int) -> int:
-    if isinstance(l_max, bool) or not isinstance(l_max, (int, np.integer)):
-        raise TypeError(f"l_max must be an integer, got {type(l_max).__name__}")
-    val = int(l_max)
-    if val not in (4, 8, 64):
-        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {val}")
-    return val
-
-
-def _validate_pbch_v(v: int) -> int:
-    if isinstance(v, bool) or not isinstance(v, (int, np.integer)):
-        raise TypeError(f"v must be an integer, got {type(v).__name__}")
-    val = int(v)
-    if not (0 <= val <= 7):
-        raise ValueError(f"PBCH scrambling phase v must be in [0, 7], got {val}")
-    return val
-
-
-def _build_pbch_payload_interleaver_map() -> tuple[np.ndarray, np.ndarray]:
-    """Build forward and inverse index maps for TS 38.212 Sec. 7.1.1 payload interleaving.
-
-    Returns ``(dst_for_src, src_for_dst)`` such that:
-    ``a_prime[dst_for_src[i]] = a_bar[i]`` and ``a_bar[src_for_dst[k]] = a_prime[k]``.
-    """
-    # In RRC BCCH-BCH-Message (a_bar[0..23]):
-    # - a_bar[1..6] are the 6 MSBs of SFN
-    # - a_bar[24..27] are the 4 LSBs of SFN
-    # - a_bar[28] is HRF
-    # - a_bar[29..31] are k_SSB/SSB-index bits
-    # - a_bar[0] and a_bar[7..23] are the other 18 MIB bits
-    sfn_positions = {1, 2, 3, 4, 5, 6, 24, 25, 26, 27}
-    hrf_pos = 28
-    ssb_positions = {29, 30, 31}
-
+def _compute_payload_interleave_perm() -> np.ndarray:
+    """Compute TS 38.212 Sec. 7.1.1 payload interleaver index mapping ``perm[dst] = src``."""
+    # Map a[i] -> a_bar[G[j]]
+    dst_for_src = np.empty(BCH_PAYLOAD_BITS, dtype=np.int64)
     j_sfn = 0
     j_hrf = 10
     j_ssb = 11
     j_other = 14
-
-    dst_for_src = np.empty(BCH_PAYLOAD_LENGTH, dtype=np.int64)
-    for i in range(BCH_PAYLOAD_LENGTH):
-        if i in sfn_positions:
-            dst_for_src[i] = _PBCH_G_TABLE[j_sfn]
+    for i in range(BCH_PAYLOAD_BITS):
+        if 1 <= i <= 6 or 24 <= i <= 27:
+            dst_for_src[i] = _G_TABLE[j_sfn]
             j_sfn += 1
-        elif i == hrf_pos:
-            dst_for_src[i] = _PBCH_G_TABLE[j_hrf]
-        elif i in ssb_positions:
-            dst_for_src[i] = _PBCH_G_TABLE[j_ssb]
+        elif i == 28:
+            dst_for_src[i] = _G_TABLE[j_hrf]
+        elif 29 <= i <= 31:
+            dst_for_src[i] = _G_TABLE[j_ssb]
             j_ssb += 1
         else:
-            dst_for_src[i] = _PBCH_G_TABLE[j_other]
+            dst_for_src[i] = _G_TABLE[j_other]
             j_other += 1
-
-    src_for_dst = np.argsort(dst_for_src)
-    return dst_for_src, src_for_dst
-
-
-_PBCH_DST_FOR_SRC, _PBCH_SRC_FOR_DST = _build_pbch_payload_interleaver_map()
-
-# Positions in a_prime that are NOT scrambled in TS 38.212 Sec. 7.1.2:
-# - a_bar[25] (3rd LSB of SFN) -> _PBCH_DST_FOR_SRC[25] == G[7] == 6
-# - a_bar[26] (2nd LSB of SFN) -> _PBCH_DST_FOR_SRC[26] == G[8] == 24
-# - a_bar[28] (HRF)            -> _PBCH_DST_FOR_SRC[28] == G[10] == 0
-# - For L_max == 64 only: a_bar[29..31] -> G[11]=5, G[12]=3, G[13]=2
-_UNSCRAMBLED_POS_4_8: frozenset[int] = frozenset(
-    int(_PBCH_DST_FOR_SRC[i]) for i in (25, 26, 28)
-)
-_UNSCRAMBLED_POS_64: frozenset[int] = frozenset(
-    int(_PBCH_DST_FOR_SRC[i]) for i in (25, 26, 28, 29, 30, 31)
-)
-_V_MSB_POS: int = int(_PBCH_DST_FOR_SRC[25])  # G[7] = 6
-_V_LSB_POS: int = int(_PBCH_DST_FOR_SRC[26])  # G[8] = 24
+    # a_bar[dst] = a[src] -> inv[dst] = src
+    return np.argsort(dst_for_src).astype(np.int64)
 
 
-def _polar_input_interleaver_indices(k: int) -> np.ndarray:
-    """Compute TS 38.212 Sec. 5.3.1.1 input bit interleaver Pi_IL(k) for length ``k``."""
-    k_il_max = len(_PI_IL_MAX)
-    offset = k_il_max - k
-    pi_il = np.empty(k, dtype=np.int64)
-    idx = 0
-    for val in _PI_IL_MAX:
-        if val >= offset:
-            pi_il[idx] = val - offset
-            idx += 1
-    return pi_il
+_BCH_PAYLOAD_IL_SRC_FOR_DST = _compute_payload_interleave_perm()
+_BCH_PAYLOAD_DEIL_DST_FOR_SRC = np.argsort(_BCH_PAYLOAD_IL_SRC_FOR_DST).astype(np.int64)
 
 
-def _polar_subblock_interleaver_indices(n: int) -> np.ndarray:
-    """Compute TS 38.212 Sec. 5.4.1.1 sub-block interleaver J(n) for mother code length ``n``."""
-    block_size = n // 32
-    j = np.arange(n, dtype=np.int64)
-    return _SUBBLOCK_P[j // block_size] * block_size + (j % block_size)
+@dataclass
+class BCHDecodeResult:
+    """Decoded single-sample BCH/PBCH result."""
+
+    payload_bits: torch.Tensor
+    crc_ok: bool
+    sfn_lsb_2bit: int
 
 
-_BCH_IND_IIL: np.ndarray = _polar_input_interleaver_indices(BCH_K)
-_BCH_IND_IIL_INV: np.ndarray = np.argsort(_BCH_IND_IIL)
-_BCH_IND_SUB: np.ndarray = _polar_subblock_interleaver_indices(BCH_POLAR_N)
-_BCH_FROZEN_POS, _BCH_INFO_POS = generate_5g_ranking(BCH_K, BCH_POLAR_N, sort=True)
+@lru_cache(maxsize=16)
+def _get_device_tables(device: str) -> Dict[str, torch.Tensor]:
+    """Cache static 3GPP BCH/Polar index tables on ``device`` to avoid repeated H2D copies."""
+    unscrambled_4_8 = {_G_TABLE[7], _G_TABLE[8], _G_TABLE[10]}
+    unscrambled_64 = unscrambled_4_8 | {_G_TABLE[11], _G_TABLE[12], _G_TABLE[13]}
+    scr_pos_4_8 = [i for i in range(BCH_PAYLOAD_BITS) if i not in unscrambled_4_8]
+    scr_pos_64 = [i for i in range(BCH_PAYLOAD_BITS) if i not in unscrambled_64]
+    return {
+        "payload_il": torch.tensor(_BCH_PAYLOAD_IL_SRC_FOR_DST, device=device, dtype=torch.int64),
+        "payload_deil": torch.tensor(_BCH_PAYLOAD_DEIL_DST_FOR_SRC, device=device, dtype=torch.int64),
+        "ind_iil": torch.tensor(_BCH_IND_IIL, device=device, dtype=torch.int64),
+        "ind_iil_inv": torch.tensor(_BCH_IND_IIL_INV, device=device, dtype=torch.int64),
+        "ind_sb": torch.tensor(_BCH_IND_SB, device=device, dtype=torch.int64),
+        "ind_sb_inv": torch.tensor(_BCH_IND_SB_INV, device=device, dtype=torch.int64),
+        "rep_idx": torch.arange(BCH_E, device=device, dtype=torch.int64) % BCH_N,
+        "scr_pos_4_8": torch.tensor(scr_pos_4_8, device=device, dtype=torch.int64),
+        "scr_pos_64": torch.tensor(scr_pos_64, device=device, dtype=torch.int64),
+    }
 
 
-@lru_cache(maxsize=1)
-def _get_polar_encoder() -> PolarEncoder:
-    return PolarEncoder(_BCH_FROZEN_POS, BCH_POLAR_N, device="cpu")
+@lru_cache(maxsize=16)
+def _get_tx_blocks(device: str) -> Tuple[CRCEncoder, PolarEncoder, Mapper]:
+    crc_enc = CRCEncoder("CRC24C", k=BCH_PAYLOAD_BITS, device=device)
+    polar_enc = PolarEncoder(_BCH_FROZEN_POS, BCH_N, device=device)
+    mapper = Mapper("qam", 2, device=device)
+    return crc_enc, polar_enc, mapper
 
 
-@lru_cache(maxsize=8)
-def _get_polar_scl_decoder(list_size: int) -> PolarSCLDecoder:
-    return PolarSCLDecoder(
+@lru_cache(maxsize=32)
+def _get_rx_blocks(device: str, list_size: int) -> Tuple[Demapper, PolarSCLDecoder]:
+    demapper = Demapper("app", "qam", 2, device=device)
+    polar_dec = PolarSCLDecoder(
         _BCH_FROZEN_POS,
-        BCH_POLAR_N,
+        BCH_N,
         list_size=list_size,
         crc_degree="CRC24C",
         ind_iil_inv=_BCH_IND_IIL_INV,
         return_crc_status=True,
-        device="cpu",
+        device=device,
     )
-
-
-def crc24c_encode(bits: np.ndarray) -> np.ndarray:
-    """Attach 24-bit CRC24C parity bits per 3GPP TS 38.212 Sec. 5.1.
-
-    Parameters
-    ----------
-    bits : np.ndarray
-        1-D binary array of length ``A``.
-
-    Returns
-    -------
-    np.ndarray
-        1-D uint8 array of length ``A + 24`` (input bits followed by MSB-first parity bits).
-    """
-    arr = np.asarray(bits)
-    if arr.ndim != 1:
-        raise ValueError(f"bits must be 1-D, got shape {arr.shape}")
-    if not np.all((arr == 0) | (arr == 1)):
-        raise ValueError("bits must contain only binary values 0 and 1")
-    data = arr.astype(np.uint8, copy=False)
-
-    reg = 0
-    for bit in data:
-        reg = (reg << 1) | int(bit)
-        if reg & (1 << 24):
-            reg ^= CRC24C_POLY
-    for _ in range(24):
-        reg <<= 1
-        if reg & (1 << 24):
-            reg ^= CRC24C_POLY
-
-    parity = np.array([(reg >> (23 - i)) & 1 for i in range(24)], dtype=np.uint8)
-    return np.concatenate([data, parity])
-
-
-def crc24c_check(bits_with_crc: np.ndarray) -> bool:
-    """Verify CRC24C parity bits on a binary vector of length ``>= 24``."""
-    arr = np.asarray(bits_with_crc)
-    if arr.ndim != 1 or arr.shape[0] < 24:
-        raise ValueError(f"bits_with_crc must be 1-D with length >= 24, got shape {arr.shape}")
-    if not np.all((arr == 0) | (arr == 1)):
-        raise ValueError("bits_with_crc must contain only binary values 0 and 1")
-    recomputed = crc24c_encode(arr[:-24])
-    return bool(np.array_equal(recomputed[-24:], arr[-24:].astype(np.uint8)))
+    return demapper, polar_dec
 
 
 def bch_payload_generate(
-    mib: np.ndarray,
-    sfn: int,
-    hrf: int,
+    mib_bits: torch.Tensor,
+    sfn: Union[int, torch.Tensor, Sequence[int]] = 0,
+    n_hf: Union[int, torch.Tensor, Sequence[int]] = 0,
+    ssb_index: Union[int, torch.Tensor, Sequence[int]] = 0,
     l_max: int = 8,
-    idx_offset: int = 0,
-) -> np.ndarray:
-    """Construct the 32-bit PBCH payload ``a_bar`` per 3GPP TS 38.212 Sec. 7.1.1.
+    k_ssb_msb: Union[int, torch.Tensor, Sequence[int]] = 0,
+) -> torch.Tensor:
+    """Assemble 32-bit BCH payload ``[a_0..a_31]`` per 3GPP TS 38.212 Sec. 7.1.1."""
+    if l_max not in (4, 8, 64):
+        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {l_max}.")
 
-    Parameters
-    ----------
-    mib : np.ndarray
-        24-bit BCH transport block (MIB) binary array.
-    sfn : int
-        System Frame Number in ``[0, 1023]``. Only the 4 LSBs are appended to ``a_bar[24..27]``.
-    hrf : int
-        Half-frame index bit in ``{0, 1}``.
-    l_max : int, optional
-        Maximum candidate SS/PBCH blocks per half-frame in ``{4, 8, 64}``. Default is ``8``.
-    idx_offset : int, optional
-        Subcarrier offset ``k_SSB`` (for ``l_max in {4, 8}``, MSB ``(idx_offset >> 4) & 1`` is placed in
-        ``a_bar[29]``) or SS/PBCH block index ``i_SSB`` in ``[0, 63]`` (for ``l_max == 64``, its 3 MSBs
-        are placed in ``a_bar[29..31]``). Matches MATLAB ``nrBCH`` ``idxOffset`` convention.
+    single = mib_bits.ndim == 1
+    mib = mib_bits.unsqueeze(0) if single else mib_bits
+    if mib.ndim != 2 or mib.shape[1] != BCH_MIB_BITS:
+        raise ValueError(f"mib_bits must have shape [24] or [B, 24], got {tuple(mib_bits.shape)}.")
 
-    Returns
-    -------
-    np.ndarray
-        32-bit uint8 payload ``a_bar``.
-    """
-    mib_bits = _as_binary_1d(mib, MIB_LENGTH, "mib")
-    l_max_int = _validate_l_max(l_max)
+    dev = mib.device
+    batch_size = mib.shape[0]
 
-    if isinstance(sfn, bool) or not isinstance(sfn, (int, np.integer)) or not (0 <= int(sfn) <= 1023):
-        raise ValueError(f"sfn must be an integer in [0, 1023], got {sfn}")
-    if isinstance(hrf, bool) or not isinstance(hrf, (int, np.integer)) or int(hrf) not in (0, 1):
-        raise ValueError(f"hrf must be 0 or 1, got {hrf}")
-    if isinstance(idx_offset, bool) or not isinstance(idx_offset, (int, np.integer)) or int(idx_offset) < 0:
-        raise ValueError(f"idx_offset must be a non-negative integer, got {idx_offset}")
+    def _to_col(val: Union[int, torch.Tensor, Sequence[int]]) -> torch.Tensor:
+        if isinstance(val, int):
+            return torch.full((batch_size,), val, device=dev, dtype=torch.int64)
+        if isinstance(val, torch.Tensor):
+            t = val.to(device=dev, dtype=torch.int64).reshape(-1)
+        else:
+            t = torch.tensor(list(val), device=dev, dtype=torch.int64).reshape(-1)
+        return t.expand(batch_size) if t.shape[0] == 1 else t
 
-    sfn_int = int(sfn)
-    hrf_int = int(hrf)
-    offset_int = int(idx_offset)
+    sfn_t = _to_col(sfn)
+    nhf_t = _to_col(n_hf)
+    ssb_t = _to_col(ssb_index)
+    kssb_t = _to_col(k_ssb_msb)
 
-    a_bar = np.zeros(BCH_PAYLOAD_LENGTH, dtype=np.uint8)
-    a_bar[:24] = mib_bits
-    a_bar[24] = (sfn_int >> 3) & 1
-    a_bar[25] = (sfn_int >> 2) & 1
-    a_bar[26] = (sfn_int >> 1) & 1
-    a_bar[27] = sfn_int & 1
-    a_bar[28] = hrf_int
-
-    if l_max_int == 64:
-        if offset_int > 63:
-            raise ValueError(f"For l_max=64, idx_offset (i_SSB) must be in [0, 63], got {offset_int}")
-        a_bar[29] = (offset_int >> 5) & 1
-        a_bar[30] = (offset_int >> 4) & 1
-        a_bar[31] = (offset_int >> 3) & 1
+    extra = torch.zeros((batch_size, 8), device=dev, dtype=torch.int64)
+    # a_24..a_27: 4 LSBs of SFN (MSB-first: bit 3, 2, 1, 0)
+    extra[:, 0] = (sfn_t >> 3) & 1
+    extra[:, 1] = (sfn_t >> 2) & 1
+    extra[:, 2] = (sfn_t >> 1) & 1
+    extra[:, 3] = sfn_t & 1
+    # a_28: half-frame bit
+    extra[:, 4] = nhf_t & 1
+    if l_max == 64:
+        # a_29..a_31: 3 MSBs of 6-bit SSB index
+        extra[:, 5] = (ssb_t >> 5) & 1
+        extra[:, 6] = (ssb_t >> 4) & 1
+        extra[:, 7] = (ssb_t >> 3) & 1
     else:
-        if offset_int > 31:
-            raise ValueError(f"For l_max={l_max_int}, idx_offset (k_SSB) must be in [0, 31], got {offset_int}")
-        a_bar[29] = (offset_int >> 4) & 1
-        a_bar[30] = 0
-        a_bar[31] = 0
+        extra[:, 5] = kssb_t & 1
 
-    return a_bar
+    payload = torch.cat([mib.to(dtype=torch.int64), extra], dim=1)
+    return payload[0] if single else payload
 
 
-def bch_payload_interleave(a_bar: np.ndarray) -> np.ndarray:
-    """Interleave 32-bit PBCH payload ``a_bar -> a_prime`` per TS 38.212 Sec. 7.1.1 Table 7.1.1-1."""
-    bits = _as_binary_1d(a_bar, BCH_PAYLOAD_LENGTH, "a_bar")
-    a_prime = np.empty(BCH_PAYLOAD_LENGTH, dtype=np.uint8)
-    a_prime[_PBCH_DST_FOR_SRC] = bits
-    return a_prime
+def bch_payload_interleave(a: torch.Tensor, l_max: int = 8) -> torch.Tensor:
+    """Interleave 32-bit BCH payload per 3GPP TS 38.212 Sec. 7.1.1 Table 7.1.1-1."""
+    if l_max not in (4, 8, 64):
+        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {l_max}.")
+    single = a.ndim == 1
+    a_b = a.unsqueeze(0) if single else a
+    if a_b.ndim != 2 or a_b.shape[1] != BCH_PAYLOAD_BITS:
+        raise ValueError(f"Expected shape [32] or [B, 32], got {tuple(a.shape)}.")
+    idx = _get_device_tables(resolve_device(a_b.device))["payload_il"]
+    out = a_b[:, idx]
+    return out[0] if single else out
 
 
-def bch_payload_deinterleave(a_prime: np.ndarray) -> np.ndarray:
-    """Deinterleave 32-bit PBCH payload ``a_prime -> a_bar`` (inverse of TS 38.212 Table 7.1.1-1)."""
-    bits = _as_binary_1d(a_prime, BCH_PAYLOAD_LENGTH, "a_prime")
-    return bits[_PBCH_DST_FOR_SRC].copy()
+def bch_payload_deinterleave(a_bar: torch.Tensor, l_max: int = 8) -> torch.Tensor:
+    """Inverse of ``bch_payload_interleave``."""
+    if l_max not in (4, 8, 64):
+        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {l_max}.")
+    single = a_bar.ndim == 1
+    ab_b = a_bar.unsqueeze(0) if single else a_bar
+    if ab_b.ndim != 2 or ab_b.shape[1] != BCH_PAYLOAD_BITS:
+        raise ValueError(f"Expected shape [32] or [B, 32], got {tuple(a_bar.shape)}.")
+    idx = _get_device_tables(resolve_device(ab_b.device))["payload_deil"]
+    out = ab_b[:, idx]
+    return out[0] if single else out
 
 
-def bch_payload_scramble(a_prime: np.ndarray, pci: int, l_max: int = 8) -> np.ndarray:
-    """Scramble (or identically descramble) 32-bit interleaved PBCH payload per TS 38.212 Sec. 7.1.2.
-
-    Because the 2 SFN bits determining the scrambling phase ``v`` are left unscrambled in ``a_prime``,
-    this operation is self-inverse (applying it twice recovers ``a_prime`` without prior knowledge of SFN).
-    """
-    bits = _as_binary_1d(a_prime, BCH_PAYLOAD_LENGTH, "a_prime")
+def bch_payload_scramble(
+    a_bar: torch.Tensor,
+    pci: int,
+    l_max: int = 8,
+    nu: Optional[Union[int, torch.Tensor]] = None,
+) -> torch.Tensor:
+    """Scramble (or descramble) interleaved BCH payload per 3GPP TS 38.212 Sec. 7.1.2."""
     pci_int = _validate_pci(pci)
-    l_max_int = _validate_l_max(l_max)
+    if l_max not in (4, 8, 64):
+        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {l_max}.")
 
-    unscrambled = _UNSCRAMBLED_POS_64 if l_max_int == 64 else _UNSCRAMBLED_POS_4_8
-    m_len = BCH_PAYLOAD_LENGTH - len(unscrambled)  # 26 for L_max=64, 29 for L_max in {4, 8}
+    single = a_bar.ndim == 1
+    ab_b = a_bar.unsqueeze(0) if single else a_bar
+    if ab_b.ndim != 2 or ab_b.shape[1] != BCH_PAYLOAD_BITS:
+        raise ValueError(f"Expected shape [32] or [B, 32], got {tuple(a_bar.shape)}.")
 
-    v = (int(bits[_V_MSB_POS]) << 1) | int(bits[_V_LSB_POS])
-    c = gold_sequence(pci_int, (v + 1) * m_len)
+    dev = ab_b.device
+    batch_size = ab_b.shape[0]
 
-    s = np.zeros(BCH_PAYLOAD_LENGTH, dtype=np.uint8)
-    j = 0
-    for i in range(BCH_PAYLOAD_LENGTH):
-        if i not in unscrambled:
-            s[i] = c[j + v * m_len]
-            j += 1
+    # Unscrambled positions in a_bar:
+    # a_25 -> G[7] = 6, a_26 -> G[8] = 24, a_28 (HRF) -> G[10] = 0
+    # and for l_max == 64: a_29..a_31 -> G[11..13] = 5, 3, 2
+    tables = _get_device_tables(resolve_device(dev))
+    pos_t = tables["scr_pos_64"] if l_max == 64 else tables["scr_pos_4_8"]
+    m_len = int(pos_t.numel())  # 29 for l_max in {4, 8}, 26 for l_max == 64
 
-    return (bits ^ s).astype(np.uint8)
+    if nu is None:
+        nu_t = 2 * ab_b[:, _G_TABLE[7]].to(torch.int64) + ab_b[:, _G_TABLE[8]].to(torch.int64)
+    elif isinstance(nu, int):
+        nu_t = torch.full((batch_size,), int(nu) & 0x3, device=dev, dtype=torch.int64)
+    else:
+        nu_t = (nu.to(device=dev, dtype=torch.int64).reshape(-1) & 0x3).expand(batch_size)
+
+    c_full = gold_sequence_batch(4 * m_len, c_init=[pci_int], device=dev, dtype=torch.int64)[0]
+    offsets = nu_t.unsqueeze(1) * m_len + torch.arange(m_len, device=dev, dtype=torch.int64).unsqueeze(0)
+    s_bits = c_full[offsets]
+
+    out = ab_b.to(dtype=torch.int64).clone()
+    out[:, pos_t] = out[:, pos_t] ^ s_bits
+    return out[0] if single else out
 
 
-def bch_polar_encode(a_bits: np.ndarray) -> np.ndarray:
-    """Encode 32-bit scrambled PBCH payload ``a`` into 864-bit BCH codeword.
+def _pbch_bit_scrambling_seq(
+    batch_size: int,
+    pci: int,
+    ssb_index: Union[int, torch.Tensor, Sequence[int]],
+    l_max: int,
+    device: str,
+) -> torch.Tensor:
+    """Generate TS 38.211 Sec. 7.3.3.1 PBCH bit scrambling sequence ``[B, 864]``."""
+    pci_int = _validate_pci(pci)
+    if l_max not in (4, 8, 64):
+        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {l_max}.")
 
-    Implements TS 38.212 Sec. 7.1.3 (CRC24C), Sec. 7.1.4 (Polar encoding with N=512, I_IL=1),
-    and Sec. 7.1.5 (sub-block interleaving + circular buffer repetition to E=864, I_BIL=0).
-    """
-    a = _as_binary_1d(a_bits, BCH_PAYLOAD_LENGTH, "a_bits")
-    c_crc = crc24c_encode(a)  # length 56
-    u_int = c_crc[_BCH_IND_IIL]  # input bit interleaver (I_IL = 1)
+    num_hyp = 4 if l_max == 4 else 8
+    c_full = gold_sequence_batch(num_hyp * BCH_E, c_init=[pci_int], device=device, dtype=torch.int64)[0]
 
-    pol_enc = _get_polar_encoder()
-    with torch.no_grad():
-        u_tensor = torch.from_numpy(u_int.astype(np.float32)).unsqueeze(0)
-        d = pol_enc(u_tensor)[0].numpy().astype(np.uint8)  # length 512
+    if isinstance(ssb_index, int):
+        nu_ssb = torch.full((batch_size,), ssb_index % num_hyp, device=device, dtype=torch.int64)
+    elif isinstance(ssb_index, torch.Tensor):
+        nu_ssb = (ssb_index.to(device=device, dtype=torch.int64).reshape(-1) % num_hyp).expand(batch_size)
+    else:
+        nu_ssb = (torch.tensor(list(ssb_index), device=device, dtype=torch.int64).reshape(-1) % num_hyp).expand(
+            batch_size
+        )
 
-    y = d[_BCH_IND_SUB]  # sub-block interleaver
-    idx_rm = np.arange(BCH_E, dtype=np.int64) % BCH_POLAR_N  # repetition
-    return y[idx_rm].astype(np.uint8)
+    idx = nu_ssb.unsqueeze(1) * BCH_E + torch.arange(BCH_E, device=device, dtype=torch.int64).unsqueeze(0)
+    return c_full[idx]
+
+
+def bch_encode_batch(
+    payload_bits: torch.Tensor,
+    pci: int,
+    l_max: int = 8,
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """Encode batched 32-bit BCH payloads ``[B, 32]`` to 864-bit rate-matched codewords ``[B, 864]``."""
+    if payload_bits.ndim != 2 or payload_bits.shape[1] != BCH_PAYLOAD_BITS:
+        raise ValueError(f"payload_bits must have shape [B, 32], got {tuple(payload_bits.shape)}.")
+    dev = resolve_device(device if device is not None else payload_bits.device)
+    crc_enc, polar_enc, _ = _get_tx_blocks(dev)
+
+    a_bar = bch_payload_interleave(payload_bits.to(device=dev, dtype=torch.int64), l_max=l_max)
+    a_scr = bch_payload_scramble(a_bar, pci=pci, l_max=l_max)
+    u_crc = crc_enc(a_scr.to(dtype=torch.float32))
+
+    tables = _get_device_tables(dev)
+    u_il = u_crc[:, tables["ind_iil"]]
+    d = polar_enc(u_il)
+
+    y = d[:, tables["ind_sb"]]
+    return y[:, tables["rep_idx"]].to(dtype=torch.int64)
 
 
 def bch_encode(
-    mib: np.ndarray,
-    sfn: int,
-    hrf: int,
-    l_max: int,
-    idx_offset: int,
-    pci: int,
-) -> np.ndarray:
-    """Full 3GPP TS 38.212 Sec. 7.1 BCH transport block encoding (24-bit MIB -> 864-bit codeword).
-
-    Matches MATLAB 5G Toolbox ``nrBCH(mib, sfn, hrf, l_max, idx_offset, pci)`` bit-for-bit.
-    """
-    a_bar = bch_payload_generate(mib=mib, sfn=sfn, hrf=hrf, l_max=l_max, idx_offset=idx_offset)
-    a_prime = bch_payload_interleave(a_bar)
-    a = bch_payload_scramble(a_prime, pci=pci, l_max=l_max)
-    return bch_polar_encode(a)
-
-
-def pbch_scramble(bits: np.ndarray, pci: int, v: int) -> np.ndarray:
-    """Scramble 864-bit BCH codeword per 3GPP TS 38.211 Sec. 7.3.3.1.
-
-    Parameters
-    ----------
-    bits : np.ndarray
-        864-bit binary BCH codeword.
-    pci : int
-        Physical-layer cell identity in ``[0, 1007]``.
-    v : int
-        Scrambling sequence phase in ``[0, 7]`` (2 LSBs of ``i_SSB`` for ``L_max=4``,
-        3 LSBs of ``i_SSB`` for ``L_max in {8, 64}``).
-    """
-    b = _as_binary_1d(bits, BCH_E, "bits")
-    pci_int = _validate_pci(pci)
-    v_int = _validate_pbch_v(v)
-
-    c = gold_sequence(pci_int, (v_int + 1) * BCH_E)
-    c_seg = c[v_int * BCH_E : (v_int + 1) * BCH_E]
-    return (b ^ c_seg).astype(np.uint8)
-
-
-def pbch_modulate(bits: np.ndarray) -> np.ndarray:
-    """QPSK modulate 864 scrambled PBCH bits into 432 symbols per TS 38.211 Sec. 7.3.3.2 & 5.1.3."""
-    b = _as_binary_1d(bits, BCH_E, "bits")
-    real = 1.0 - 2.0 * b[0::2].astype(np.float64)
-    imag = 1.0 - 2.0 * b[1::2].astype(np.float64)
-    return _INV_SQRT2 * (real + 1j * imag)
-
-
-def pbch_encode(bch_cw: np.ndarray, pci: int, v: int) -> np.ndarray:
-    """Scramble and QPSK modulate an 864-bit BCH codeword into 432 PBCH symbols.
-
-    Matches MATLAB 5G Toolbox ``nrPBCH(bch_cw, pci, v)`` bit-for-bit.
-    """
-    scrambled = pbch_scramble(bch_cw, pci=pci, v=v)
-    return pbch_modulate(scrambled)
-
-
-def pbch_soft_demap(symbols: np.ndarray, noise_var: float | np.ndarray = 1.0) -> np.ndarray:
-    """Soft QPSK demapper for 432 equalized PBCH symbols.
-
-    Uses standard 3GPP LLR convention: ``LLR = log(P(b=0 | y) / P(b=1 | y))``
-    (positive LLR favors bit 0; negative LLR favors bit 1).
-
-    For ``y = d + w`` with complex AWGN variance ``N0 = E[|w|^2] = noise_var``:
-    ``LLR(b_{2i}) = (2 * sqrt(2) / N0) * Re(y_i)``,
-    ``LLR(b_{2i+1}) = (2 * sqrt(2) / N0) * Im(y_i)``.
-    """
-    sym = np.asarray(symbols, dtype=np.complex128)
-    if sym.shape != (PBCH_NUM_SYMBOLS,):
-        raise ValueError(f"symbols must have shape ({PBCH_NUM_SYMBOLS},), got {sym.shape}")
-
-    n0 = np.asarray(noise_var, dtype=np.float64)
-    if n0.ndim == 0:
-        if float(n0) <= 0.0:
-            raise ValueError(f"noise_var must be positive, got {float(n0)}")
-        scale = (2.0 * np.sqrt(2.0)) / float(n0)
-    elif n0.shape == (PBCH_NUM_SYMBOLS,):
-        if np.any(n0 <= 0.0):
-            raise ValueError("All elements of noise_var must be positive")
-        scale = (2.0 * np.sqrt(2.0)) / n0
-    else:
-        raise ValueError(f"noise_var must be scalar or shape ({PBCH_NUM_SYMBOLS},), got {n0.shape}")
-
-    llr = np.empty(BCH_E, dtype=np.float64)
-    llr[0::2] = scale * sym.real
-    llr[1::2] = scale * sym.imag
-    return llr
-
-
-def pbch_descramble_llr(llr: np.ndarray, pci: int, v: int) -> np.ndarray:
-    """Descramble 864 PBCH soft LLRs per TS 38.211 Sec. 7.3.3.1."""
-    llr_arr = np.asarray(llr, dtype=np.float64)
-    if llr_arr.shape != (BCH_E,):
-        raise ValueError(f"llr must have shape ({BCH_E},), got {llr_arr.shape}")
-    pci_int = _validate_pci(pci)
-    v_int = _validate_pbch_v(v)
-
-    c = gold_sequence(pci_int, (v_int + 1) * BCH_E)
-    c_seg = c[v_int * BCH_E : (v_int + 1) * BCH_E]
-    sign = 1.0 - 2.0 * c_seg.astype(np.float64)
-    return llr_arr * sign
-
-
-def bch_polar_derate_match(llr_864: np.ndarray) -> np.ndarray:
-    """De-rate-match 864 BCH LLRs to 512 mother-code Polar LLRs (TS 38.212 Sec. 5.4.1)."""
-    llr_arr = np.asarray(llr_864, dtype=np.float64)
-    if llr_arr.shape != (BCH_E,):
-        raise ValueError(f"llr_864 must have shape ({BCH_E},), got {llr_arr.shape}")
-
-    y_llr = np.zeros(BCH_POLAR_N, dtype=np.float64)
-    idx_rm = np.arange(BCH_E, dtype=np.int64) % BCH_POLAR_N
-    np.add.at(y_llr, idx_rm, llr_arr)
-
-    d_llr = np.empty(BCH_POLAR_N, dtype=np.float64)
-    d_llr[_BCH_IND_SUB] = y_llr
-    return d_llr
-
-
-def bch_polar_decode(llr_864: np.ndarray, list_size: int = 8) -> tuple[np.ndarray, bool]:
-    """Decode 864 BCH LLRs (3GPP convention ``log(P(b=0)/P(b=1))``) using Polar SCL + CRC24C.
-
-    Returns
-    -------
-    tuple[np.ndarray, bool]
-        ``(a_hat, crc_ok)`` where ``a_hat`` is the 32-bit recovered scrambled payload
-        and ``crc_ok`` indicates whether CRC24C passed.
-    """
-    if isinstance(list_size, bool) or not isinstance(list_size, (int, np.integer)):
-        raise TypeError(f"list_size must be an integer, got {type(list_size).__name__}")
-    ls = int(list_size)
-    if ls < 1 or (ls & (ls - 1)) != 0:
-        raise ValueError(f"list_size must be a positive power of 2, got {ls}")
-
-    d_llr = bch_polar_derate_match(llr_864)
-    # Sionna PolarSCLDecoder expects logits = log(P(b=1)/P(b=0)) = -d_llr
-    llr_sionna = torch.from_numpy((-d_llr).astype(np.float32)).unsqueeze(0)
-
-    dec = _get_polar_scl_decoder(ls)
-    with torch.no_grad():
-        b_hat, crc_status = dec(llr_sionna)
-
-    b_deint = b_hat[0].numpy().astype(np.uint8)[_BCH_IND_IIL_INV]
-    a_hat = b_deint[:BCH_PAYLOAD_LENGTH].copy()
-    crc_ok = bool(crc_status.item()) and crc24c_check(b_deint)
-    return a_hat, crc_ok
-
-
-def bch_decode(
-    llr_864: np.ndarray,
+    payload_bits: torch.Tensor,
     pci: int,
     l_max: int = 8,
-    list_size: int = 8,
-) -> BCHDecodeResult:
-    """Decode 864 descrambled BCH LLRs into MIB and timing bits with CRC24C verification."""
-    a_hat, crc_ok = bch_polar_decode(llr_864, list_size=list_size)
-    a_prime = bch_payload_scramble(a_hat, pci=pci, l_max=l_max)
-    a_bar = bch_payload_deinterleave(a_prime)
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """Single-sample convenience wrapper for ``bch_encode_batch`` (``[32] -> [864]``)."""
+    if payload_bits.ndim != 1 or payload_bits.shape[0] != BCH_PAYLOAD_BITS:
+        raise ValueError(f"payload_bits must have shape [32], got {tuple(payload_bits.shape)}.")
+    return bch_encode_batch(payload_bits.unsqueeze(0), pci=pci, l_max=l_max, device=device)[0]
 
-    sfn_lsb = (
-        (int(a_bar[24]) << 3)
-        | (int(a_bar[25]) << 2)
-        | (int(a_bar[26]) << 1)
-        | int(a_bar[27])
+
+def pbch_encode_batch(
+    payload_bits: torch.Tensor,
+    pci: int,
+    ssb_index: Union[int, torch.Tensor, Sequence[int]] = 0,
+    l_max: int = 8,
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """Encode batched 32-bit BCH payloads ``[B, 32]`` into 432 QPSK PBCH symbols ``[B, 432]``."""
+    dev = resolve_device(device if device is not None else payload_bits.device)
+    _, _, mapper = _get_tx_blocks(dev)
+    e_bits = bch_encode_batch(payload_bits, pci=pci, l_max=l_max, device=dev)
+    scr = _pbch_bit_scrambling_seq(
+        batch_size=e_bits.shape[0],
+        pci=pci,
+        ssb_index=ssb_index,
+        l_max=l_max,
+        device=dev,
     )
-    return BCHDecodeResult(
-        mib=a_bar[:24].copy(),
-        sfn_lsb=sfn_lsb,
-        hrf=int(a_bar[28]),
-        idx_bits=a_bar[29:32].copy(),
-        payload_bits=a_bar,
-        crc_ok=crc_ok,
+    b_scr = (e_bits ^ scr).to(dtype=torch.float32)
+    return mapper(b_scr).to(dtype=torch.complex64)
+
+
+def pbch_encode(
+    payload_bits: torch.Tensor,
+    pci: int,
+    ssb_index: int = 0,
+    l_max: int = 8,
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """Single-sample convenience wrapper for ``pbch_encode_batch`` (``[32] -> [432]``)."""
+    if payload_bits.ndim != 1 or payload_bits.shape[0] != BCH_PAYLOAD_BITS:
+        raise ValueError(f"payload_bits must have shape [32], got {tuple(payload_bits.shape)}.")
+    return pbch_encode_batch(payload_bits.unsqueeze(0), pci=pci, ssb_index=ssb_index, l_max=l_max, device=device)[0]
+
+
+def pbch_decode_batch(
+    pbch_symbols: torch.Tensor,
+    pci: int,
+    ssb_index: Union[int, torch.Tensor, Sequence[int]] = 0,
+    l_max: int = 8,
+    noise_var: Union[float, torch.Tensor] = 1e-2,
+    list_size: int = 8,
+    device: Optional[Union[str, torch.device]] = None,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Decode batched equalized PBCH QPSK symbols ``[B, 432]`` to ``(payload_bits [B, 32], crc_ok [B])``."""
+    if pbch_symbols.ndim != 2 or pbch_symbols.shape[1] != NUM_PBCH_DATA_RES:
+        raise ValueError(
+            f"pbch_symbols must have shape [B, {NUM_PBCH_DATA_RES}], got {tuple(pbch_symbols.shape)}."
+        )
+    dev = resolve_device(device if device is not None else pbch_symbols.device)
+    demapper, polar_dec = _get_rx_blocks(dev, int(list_size))
+
+    syms = pbch_symbols.to(device=dev, dtype=torch.complex64)
+    if isinstance(noise_var, torch.Tensor):
+        no = noise_var.to(device=dev, dtype=torch.float32)
+    else:
+        no = torch.tensor(float(noise_var), device=dev, dtype=torch.float32)
+
+    llr_scr = demapper(syms, no)
+
+    # Descramble LLRs: where c == 1, flip LLR sign
+    scr = _pbch_bit_scrambling_seq(
+        batch_size=syms.shape[0],
+        pci=pci,
+        ssb_index=ssb_index,
+        l_max=l_max,
+        device=dev,
     )
+    sign = 1.0 - 2.0 * scr.to(dtype=llr_scr.dtype)
+    llr_e = llr_scr * sign
+
+    # Circular buffer soft LLR combining (864 -> 512)
+    tables = _get_device_tables(dev)
+    llr_y = torch.zeros((syms.shape[0], BCH_N), device=dev, dtype=llr_e.dtype)
+    llr_y.index_add_(1, tables["rep_idx"], llr_e)
+
+    # Sub-block de-interleaving
+    llr_d = llr_y[:, tables["ind_sb_inv"]]
+
+    # Polar SCL decoding (returns interleaved 56-bit codeword + CRC status)
+    u_il_hat, crc_ok = polar_dec(llr_d)
+    a_scr_hat = u_il_hat[:, tables["ind_iil_inv"]][:, :BCH_PAYLOAD_BITS].to(dtype=torch.int64)
+
+    # Blind payload descrambling (reads nu from unscrambled G[7], G[8]) & deinterleaving
+    a_bar_hat = bch_payload_scramble(a_scr_hat, pci=pci, l_max=l_max, nu=None)
+    payload_hat = bch_payload_deinterleave(a_bar_hat, l_max=l_max)
+    return payload_hat, crc_ok.to(dtype=torch.bool)
 
 
 def pbch_decode(
-    rx_symbols: np.ndarray,
+    pbch_symbols: torch.Tensor,
     pci: int,
-    v: int,
+    ssb_index: int = 0,
     l_max: int = 8,
-    noise_var: float | np.ndarray = 1.0,
+    noise_var: Union[float, torch.Tensor] = 1e-2,
     list_size: int = 8,
+    device: Optional[Union[str, torch.device]] = None,
 ) -> BCHDecodeResult:
-    """Full PBCH receiver: QPSK soft demapping -> descrambling -> Polar SCL + CRC24C -> MIB."""
-    llr = pbch_soft_demap(rx_symbols, noise_var=noise_var)
-    llr_descr = pbch_descramble_llr(llr, pci=pci, v=v)
-    return bch_decode(llr_descr, pci=pci, l_max=l_max, list_size=list_size)
+    """Single-sample convenience wrapper for ``pbch_decode_batch`` (``[432] -> BCHDecodeResult``)."""
+    if pbch_symbols.ndim != 1 or pbch_symbols.shape[0] != NUM_PBCH_DATA_RES:
+        raise ValueError(
+            f"pbch_symbols must have shape [{NUM_PBCH_DATA_RES}], got {tuple(pbch_symbols.shape)}."
+        )
+    payload_hat, crc_ok = pbch_decode_batch(
+        pbch_symbols.unsqueeze(0),
+        pci=pci,
+        ssb_index=ssb_index,
+        l_max=l_max,
+        noise_var=noise_var,
+        list_size=list_size,
+        device=device,
+    )
+    bits = payload_hat[0]
+    sfn_lsb_2bit = int((int(bits[25].item()) << 1) | int(bits[26].item()))
+    return BCHDecodeResult(
+        payload_bits=bits,
+        crc_ok=bool(crc_ok[0].item()),
+        sfn_lsb_2bit=sfn_lsb_2bit,
+    )
+
+
+def generate_ssb_tx_grid_batch(
+    payload_bits: torch.Tensor,
+    pci: int,
+    ssb_index: Union[int, torch.Tensor, Sequence[int]] = 0,
+    l_max: int = 8,
+    n_hf: Union[int, torch.Tensor, Sequence[int]] = 0,
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """End-to-end batched SSB TX generator: BCH/PBCH encode + SSB RE mapping ``[B, 240, 4]``."""
+    pbch_syms = pbch_encode_batch(
+        payload_bits=payload_bits,
+        pci=pci,
+        ssb_index=ssb_index,
+        l_max=l_max,
+        device=device,
+    )
+    return map_ssb_grid_batch(
+        pci=pci,
+        pbch_symbols=pbch_syms,
+        ssb_index=ssb_index,
+        l_max=l_max,
+        n_hf=n_hf,
+    )
+
+
+__all__ = [
+    "BCHDecodeResult",
+    "BCH_CRC_BITS",
+    "BCH_E",
+    "BCH_K",
+    "BCH_MIB_BITS",
+    "BCH_N",
+    "BCH_PAYLOAD_BITS",
+    "bch_encode",
+    "bch_encode_batch",
+    "bch_payload_deinterleave",
+    "bch_payload_generate",
+    "bch_payload_interleave",
+    "bch_payload_scramble",
+    "generate_ssb_tx_grid_batch",
+    "pbch_decode",
+    "pbch_decode_batch",
+    "pbch_encode",
+    "pbch_encode_batch",
+]

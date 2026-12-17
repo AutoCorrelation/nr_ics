@@ -1,35 +1,48 @@
-"""OpenAirInterface 5G (OAI) Pre-CE SSB Synchronization Pipeline (Steps 0-6).
-
-Faithful Python (NumPy/SciPy) implementation of the OAI UE initial SSB search
-pipeline up to PBCH DM-RS correlation ranking (immediately before PBCH channel
-estimation), following docs/OAI_SSB_PRE_CE_MATLAB_PORT_PROMPT_KO.md and
-3GPP TS 38.211 (Sections 5.2.1, 5.4, 7.4.2.2, 7.4.2.3, 7.4.3.1).
-"""
+"""100% GPU-capable PyTorch OAI Pre-CE SSB Synchronization (Steps 0-6, zero SciPy)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+import math
+from dataclasses import dataclass
+from typing import List, Optional, Tuple, Union
 
 import numpy as np
-from scipy.signal import correlate
+import torch
+
+from src.standard.sequences import (
+    NUM_PBCH_DMRS_RES,
+    NUM_PSS_RES,
+    NUM_SSB_SUBCARRIERS,
+    NUM_SSB_SYMBOLS,
+    NUM_SSS_RES,
+    pbch_dmrs_sequence_batch,
+    pss_sequence,
+    ssb_re_indices,
+    sss_sequence,
+)
+from src.utils.device import resolve_device
+
+# Standard aliases
+SSB_NUM_SUBCARRIERS = NUM_SSB_SUBCARRIERS
+SSB_NUM_SYMBOLS = NUM_SSB_SYMBOLS
+PSS_LENGTH = NUM_PSS_RES
+SSS_LENGTH = NUM_SSS_RES
+PBCH_DMRS_LENGTH = NUM_PBCH_DMRS_RES
+
+# OAI 15-phase hypothesis search in units of pi/16 (approx [-2.75, +2.75] rad)
+SSS_PHASE_TO_TRY: Tuple[int, ...] = (0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12, 14, -14)
 
 
-LENGTH_PSS_NR = 127
-LENGTH_SSS_NR = 127
-PSS_SSS_SUB_CARRIER_START = 56
-SSB_NUM_SUBCARRIERS = 240
-SSB_NUM_SYMBOLS = 4
-PBCH_DMRS_NUM_PILOTS = 144
-GOLD_NC = 1600
-
-# OAI 15-phase hypothesis table for SSS detection
-SSS_PHASE_TO_TRY = (0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12, 14, -14)
+def _next_pow2(n: int) -> int:
+    p = 1
+    while p < n:
+        p <<= 1
+    return p
 
 
 @dataclass
 class OAISyncConfig:
-    """Configuration mirroring OAI NR_DL_FRAME_PARMS and nr_ssb_search_params_t."""
+    """Configuration mirroring OAI ``NR_DL_FRAME_PARMS`` and ``nr_ssb_search_params_t``."""
 
     dl_CarrierFreq: float = 0.0
     mu: int = 1
@@ -42,599 +55,525 @@ class OAISyncConfig:
     fo_flag: bool = True
     target_nid_cell: int = -1
     initial_fo: float = 0.0
-    round_freq_offset: bool = False
     recompensate_sss_fo: bool = False
     pss_step: int = 4
     pss_threshold: float = 5.0
     sss_metric_floor: float = 3.0
 
-    # Derived OAI nr_set_scs_parameters fields (populated in __post_init__)
-    N_FFT: int = field(init=False)
-    scs: int = field(init=False)
-    sampling_rate: int = field(init=False)
-    nbins: int = field(init=False)
-    first_carrier_offset: int = field(init=False)
-    nb_prefix_samples: int = field(init=False)
-    nb_prefix_samples0: int = field(init=False)
+    # Derived OAI frame parameters (populated in __post_init__)
+    N_FFT: int = 0
+    scs: float = 0.0
+    sampling_rate: float = 0.0
+    nbins: int = 0
+    first_carrier_offset: int = 0
+    nb_prefix_samples: int = 0
+    nb_prefix_samples0: int = 0
 
     def __post_init__(self) -> None:
-        if self.Lmax not in (4, 8):
-            raise ValueError(f"Lmax must be 4 or 8, got {self.Lmax}")
-        if self.mu < 0:
-            raise ValueError(f"mu must be non-negative, got {self.mu}")
-        if self.ofdm_offset_divisor <= 0:
-            raise ValueError(
-                f"ofdm_offset_divisor must be positive, got {self.ofdm_offset_divisor}"
-            )
-        if self.pss_step <= 0:
-            raise ValueError(f"pss_step must be positive, got {self.pss_step}")
+        if self.mu not in (0, 1, 2, 3):
+            raise ValueError(f"mu must be in {{0, 1, 2, 3}}, got {self.mu}.")
+        if self.N_RB_DL <= 0:
+            raise ValueError(f"N_RB_DL must be positive, got {self.N_RB_DL}.")
+        if self.Lmax not in (4, 8, 64):
+            raise ValueError(f"Lmax must be one of {{4, 8, 64}}, got {self.Lmax}.")
 
+        self.scs = 15000.0 * (2 ** self.mu)
         self.nbins = self.N_RB_DL * 12
-        n_fft = 512
+
+        n_fft = 128
         while n_fft < self.nbins:
             n_fft *= 2
-        if self.threequarter_fs == 1:
-            threeq = (n_fft * 3) // 4
-            n_fft = threeq * 2 if threeq < self.nbins else threeq
-
+        if self.threequarter_fs:
+            n_fft = (n_fft * 3) // 4
         self.N_FFT = n_fft
-        self.scs = 15000 * (1 << self.mu)
-        self.sampling_rate = self.N_FFT * self.scs
+        self.sampling_rate = float(self.N_FFT) * self.scs
         self.first_carrier_offset = self.N_FFT - (self.nbins // 2)
-        self.nb_prefix_samples = (self.N_FFT * 9) // 128
-        self.nb_prefix_samples0 = (self.N_FFT * (9 + (1 << self.mu))) // 128
-
-
-@dataclass
-class PBCHDMRSHypothesis:
-    """Single PBCH DM-RS correlation hypothesis entry."""
-
-    i_ssb: int
-    n_hf: int
-    metric: float
-    pilot_conj: Optional[np.ndarray] = None
+        self.nb_prefix_samples = (144 * self.N_FFT) // 2048
+        self.nb_prefix_samples0 = ((144 + 16 * (2 ** self.mu)) * self.N_FFT) // 2048
 
 
 @dataclass
 class PSSCandidate:
-    """Intermediate PSS correlation search result for one N_ID^(2)."""
+    """Result of Step 2 PSS time-domain correlation & half-symbol FFO estimation."""
 
     nid2: int
-    success: bool
-    peak_pos: int
-    peak_val: float
-    avg: float
-    freq_offset_pss: float
+    time_offset: int
+    peak_metric: float
+    peak_power: float
+    avg_power: float
+    freq_offset_hz: float
+
+
+@dataclass
+class PBCHDMRSHypothesis:
+    """Ranked PBCH DM-RS (n_hf, i_ssb) hypothesis."""
+
+    n_hf: int
+    i_ssb: int
+    i_ssb_bar: int
+    metric: float
 
 
 @dataclass
 class OAISyncOutput:
-    """Output of OAI Pre-CE SSB synchronization, ready for channel estimation."""
+    """Complete output of OAI Pre-CE SSB synchronization (Steps 0-6)."""
 
     cell_detected: bool
-    nid2: int = -1
-    nid1: int = -1
-    nid_cell: int = -1
-    sync_pos: int = -1
-    ssb_time_offset: int = -1
-    freq_offset_pss: float = 0.0
-    freq_offset_sss: float = 0.0
-    freq_offset_total: float = 0.0
-    rxdataF_ssb: Optional[np.ndarray] = None  # [4, nb_antennas_rx, N_FFT]
-    best_ssb: List[PBCHDMRSHypothesis] = field(default_factory=list)
-    pss_peak_val: float = 0.0
-    pss_avg: float = 0.0
-    sss_metric_ratio: float = 0.0
+    nid_cell: int
+    nid1: int
+    nid2: int
+    ssb_index: int
+    n_hf: int
+    ssb_time_offset: int
+    freq_offset_hz: float
+    pss_peak_metric: float
+    sss_metric: float
+    dmrs_metric: float
+    rxdataF_ssb: torch.Tensor
+    cfg: OAISyncConfig
+    pss_candidate: Optional[PSSCandidate] = None
+    dmrs_hypotheses: Optional[List[PBCHDMRSHypothesis]] = None
 
-    def extract_ssb_grid(self, ssb_start_subcarrier: int) -> Optional[np.ndarray]:
-        """Extract [nb_antennas_rx, 240, 4] complex SSB frequency-time grid."""
-        if self.rxdataF_ssb is None:
-            return None
-        # rxdataF_ssb is [4, nb_antennas_rx, N_FFT]
-        sliced = self.rxdataF_ssb[
-            :, :, ssb_start_subcarrier : ssb_start_subcarrier + SSB_NUM_SUBCARRIERS
-        ]
-        # Transpose to [nb_antennas_rx, 240, 4]
-        return np.transpose(sliced, (1, 2, 0)).copy()
-
-
-# ---------------------------------------------------------------------------
-# 3GPP TS 38.211 Sequence Generators (self-contained)
-# ---------------------------------------------------------------------------
-
-
-def generate_pss_sequence(nid2: int) -> np.ndarray:
-    """Generate 3GPP TS 38.211 Section 7.4.2.2 PSS BPSK sequence (length 127)."""
-    if nid2 not in (0, 1, 2):
-        raise ValueError(f"nid2 must be 0, 1, or 2, got {nid2}")
-    x = np.zeros(LENGTH_PSS_NR, dtype=np.int8)
-    x[:7] = (0, 1, 1, 0, 1, 1, 1)
-    for i in range(LENGTH_PSS_NR - 7):
-        x[i + 7] = (x[i + 4] + x[i]) & 1
-    m = (np.arange(LENGTH_PSS_NR) + 43 * nid2) % LENGTH_PSS_NR
-    return (1.0 - 2.0 * x[m]).astype(np.float64)
-
-
-def generate_sss_sequences(nid2: int) -> np.ndarray:
-    """Generate 3GPP TS 38.211 Section 7.4.2.3 SSS sequences for all N_ID^(1)=0..335.
-
-    Returns:
-        Array of shape (336, 127), dtype float64, values in {-1.0, +1.0}.
-    """
-    if nid2 not in (0, 1, 2):
-        raise ValueError(f"nid2 must be 0, 1, or 2, got {nid2}")
-
-    x0 = np.zeros(LENGTH_SSS_NR, dtype=np.int8)
-    x0[0] = 1
-    for i in range(LENGTH_SSS_NR - 7):
-        x0[i + 7] = (x0[i + 4] + x0[i]) & 1
-
-    x1 = np.zeros(LENGTH_SSS_NR, dtype=np.int8)
-    x1[0] = 1
-    for i in range(LENGTH_SSS_NR - 7):
-        x1[i + 7] = (x1[i + 1] + x1[i]) & 1
-
-    n = np.arange(LENGTH_SSS_NR)[None, :]  # (1, 127)
-    nid1 = np.arange(336)[:, None]  # (336, 1)
-    m0 = 15 * (nid1 // 112) + 5 * nid2
-    m1 = nid1 % 112
-
-    seq0 = 1.0 - 2.0 * x0[(n + m0) % LENGTH_SSS_NR]
-    seq1 = 1.0 - 2.0 * x1[(n + m1) % LENGTH_SSS_NR]
-    return (seq0 * seq1).astype(np.float64)
-
-
-def generate_gold_sequence(c_init: int, length: int) -> np.ndarray:
-    """Generate 3GPP TS 38.211 Section 5.2.1 pseudo-random Gold sequence c(0..length-1)."""
-    total = GOLD_NC + length
-    x1 = np.zeros(total, dtype=np.uint8)
-    x1[0] = 1
-    for n in range(total - 31):
-        x1[n + 31] = (x1[n + 3] + x1[n]) & 1
-
-    x2 = np.zeros(total, dtype=np.uint8)
-    c_val = int(c_init)
-    for i in range(31):
-        x2[i] = (c_val >> i) & 1
-    for n in range(total - 31):
-        x2[n + 31] = (x2[n + 3] + x2[n + 2] + x2[n + 1] + x2[n]) & 1
-
-    return (x1[GOLD_NC:] ^ x2[GOLD_NC:]).astype(np.uint8)
-
-
-def generate_pbch_dmrs_conj(nid_cell: int, i_ssb: int, n_hf: int) -> np.ndarray:
-    """Generate 144 QPSK conjugate PBCH DM-RS pilots matching OAI nr_pbch_dmrs_rx(..., true).
-
-    pilot(p) = ((1 - 2*c(2p)) - j*(1 - 2*c(2p+1))) / sqrt(2), p = 0..143.
-    """
-    i_ssb2 = i_ssb + 4 * n_hf
-    c_init = (
-        (1 << 11) * (i_ssb2 + 1) * ((nid_cell // 4) + 1)
-        + (1 << 6) * (i_ssb2 + 1)
-        + (nid_cell % 4)
-    )
-    c = generate_gold_sequence(c_init, 2 * PBCH_DMRS_NUM_PILOTS)
-    re = 1.0 - 2.0 * c[0::2].astype(np.float64)
-    im = 1.0 - 2.0 * c[1::2].astype(np.float64)
-    return (re - 1j * im) / np.sqrt(2.0)
-
-
-# ---------------------------------------------------------------------------
-# OAI Pre-CE Pipeline Building Blocks (Steps 0 - 6)
-# ---------------------------------------------------------------------------
+    def extract_ssb_grid(self, ssb_start_subcarrier: Optional[int] = None) -> torch.Tensor:
+        """Extract ``[nb_antennas_rx, 240, 4]`` SSB resource grid on ``rxdataF_ssb.device``."""
+        start_sc = (
+            self.cfg.ssb_start_subcarrier
+            if ssb_start_subcarrier is None
+            else int(ssb_start_subcarrier)
+        )
+        k_idx = (
+            self.cfg.first_carrier_offset
+            + start_sc
+            + torch.arange(SSB_NUM_SUBCARRIERS, device=self.rxdataF_ssb.device, dtype=torch.int64)
+        ) % self.cfg.N_FFT
+        # rxdataF_ssb: [4, nb_antennas_rx, N_FFT] -> [nb_antennas_rx, 240, 4]
+        grid = self.rxdataF_ssb[:, :, k_idx]  # [4, nb_antennas_rx, 240]
+        return grid.permute(1, 2, 0).contiguous()
 
 
 def compensate_freq_offset(
-    rxdata: np.ndarray, offset_hz: float, sampling_rate: float
-) -> np.ndarray:
-    """Step 0 & Step 3: Compensate carrier frequency offset in time domain.
-
-    rx[:, n] *= exp(-1j * 2*pi * offset_hz * n / sampling_rate), n = 0..N-1.
-    """
+    rxdata: torch.Tensor,
+    offset_hz: float,
+    sampling_rate: float,
+) -> torch.Tensor:
+    """Apply GPU phase rotation ``exp(-1j * 2*pi * offset_hz * n / sampling_rate)`` with float64 phase."""
     if offset_hz == 0.0:
         return rxdata
-    n = np.arange(rxdata.shape[-1], dtype=np.float64)
-    phase = (-2.0 * np.pi * offset_hz / sampling_rate) * n
-    rot = np.exp(1j * phase)
+    n = torch.arange(rxdata.shape[-1], device=rxdata.device, dtype=torch.float64)
+    phase = (-2.0 * math.pi * float(offset_hz) / float(sampling_rate)) * n
+    rot = torch.complex(torch.cos(phase), torch.sin(phase)).to(dtype=rxdata.dtype)
     return rxdata * rot
 
 
-def generate_pss_time(nid2: int, cfg: OAISyncConfig) -> np.ndarray:
-    """Step 1: Generate OAI time-domain PSS reference (length N_FFT).
-
-    Places 127-length d_pss at k0 = (first_carrier_offset + ssb_start_subcarrier + 56) % N_FFT
-    in unshifted FFT buffer and applies unitary IDFT: ifft(synchroF) * sqrt(N_FFT).
-    """
-    d_pss = generate_pss_sequence(nid2)
-    k0 = (
-        cfg.first_carrier_offset + cfg.ssb_start_subcarrier + PSS_SSS_SUB_CARRIER_START
+def generate_pss_time(
+    nid2: int,
+    cfg: OAISyncConfig,
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """Generate time-domain PSS reference of length ``N_FFT`` on ``device``."""
+    dev = resolve_device(device)
+    d_pss = pss_sequence(nid2=nid2, device=dev, dtype=torch.complex64)
+    synchro_f = torch.zeros(cfg.N_FFT, device=dev, dtype=torch.complex64)
+    k_idx = (
+        cfg.first_carrier_offset
+        + cfg.ssb_start_subcarrier
+        + 56
+        + torch.arange(PSS_LENGTH, device=dev, dtype=torch.int64)
     ) % cfg.N_FFT
-    synchro_f = np.zeros(cfg.N_FFT, dtype=np.complex128)
-    idx = (k0 + np.arange(LENGTH_PSS_NR)) % cfg.N_FFT
-    synchro_f[idx] = d_pss
-    return np.fft.ifft(synchro_f) * np.sqrt(cfg.N_FFT)
+    synchro_f[k_idx] = d_pss
+    return torch.fft.ifft(synchro_f) * math.sqrt(cfg.N_FFT)
 
 
-def pss_search_time(rx: np.ndarray, cfg: OAISyncConfig) -> List[PSSCandidate]:
-    """Step 2: Sliding time-domain PSS correlation (PSS_STEP=4) and half-symbol FFO."""
-    nb_antennas_rx, rxdata_size = rx.shape
-    n_fft = cfg.N_FFT
-    step = cfg.pss_step
+def _estimate_pss_ffo(
+    rx: torch.Tensor,
+    time_offset: int,
+    pss_t: torch.Tensor,
+    cfg: OAISyncConfig,
+) -> float:
+    """Estimate half-symbol fractional frequency offset (Hz) from PSS correlation halves."""
+    half = cfg.N_FFT // 2
+    seg = rx[:, time_offset : time_offset + cfg.N_FFT]
+    r1 = (seg[:, :half] * torch.conj(pss_t[:half])).sum(dim=-1)
+    r2 = (seg[:, half:] * torch.conj(pss_t[half:])).sum(dim=-1)
+    cross = (torch.conj(r1) * r2).sum()
+    angle = torch.atan2(cross.imag, cross.real)
+    return float((angle * (cfg.scs / math.pi)).item())
 
-    if rxdata_size < n_fft:
-        return []
 
-    trials = (rxdata_size - n_fft) // step + 1
-    if cfg.target_nid_cell != -1:
-        nid2_list = [cfg.target_nid_cell % 3]
+def pss_search_time(
+    rx: torch.Tensor,
+    cfg: OAISyncConfig,
+) -> PSSCandidate:
+    """GPU FFT-based valid cross-correlation PSS search + half-symbol FFO estimation."""
+    if rx.ndim == 1:
+        rx_2d = rx.unsqueeze(0)
+    elif rx.ndim == 2:
+        rx_2d = rx
     else:
-        nid2_list = [0, 1, 2]
+        raise ValueError(f"rx must be 1D or 2D, got shape {tuple(rx.shape)}.")
 
-    candidates: List[PSSCandidate] = []
-    half_fft = n_fft // 2
+    dev = rx_2d.device
+    num_samples = rx_2d.shape[-1]
+    if num_samples < cfg.N_FFT:
+        raise ValueError(f"rx length ({num_samples}) must be >= N_FFT ({cfg.N_FFT}).")
 
-    for nid2 in nid2_list:
-        pss_time = generate_pss_time(nid2, cfg)
+    nid2_list = [cfg.target_nid_cell % 3] if cfg.target_nid_cell >= 0 else [0, 1, 2]
+    pss_refs = torch.stack([generate_pss_time(n2, cfg, device=dev) for n2 in nid2_list], dim=0)
 
-        # FFT-based cross-correlation: correlate(rx[a], pss_time, mode='valid')[k]
-        # = sum_{m=0}^{N_FFT-1} rx[a, k + m] * conj(pss_time[m])
-        corr_power = np.zeros(trials, dtype=np.float64)
-        for a in range(nb_antennas_rx):
-            c_full = correlate(rx[a], pss_time, mode="valid", method="fft")
-            c_stepped = c_full[::step][:trials]
-            corr_power += (c_stepped.real * c_stepped.real) + (
-                c_stepped.imag * c_stepped.imag
-            )
+    valid_len = num_samples - cfg.N_FFT + 1
+    l_fft = _next_pow2(num_samples + cfg.N_FFT - 1)
 
-        avg = float(np.sum(corr_power) / (trials * nb_antennas_rx))
-        peak_idx = int(np.argmax(corr_power))
-        peak_pos = peak_idx * step
-        peak_val = float(corr_power[peak_idx] / nb_antennas_rx)
+    rx_f = torch.fft.fft(rx_2d.to(dtype=torch.complex64), n=l_fft, dim=-1)  # [A, L_fft]
+    pss_f = torch.fft.fft(pss_refs, n=l_fft, dim=-1)  # [K, L_fft]
 
-        pss_found = (peak_pos >= cfg.nb_prefix_samples) and (
-            peak_val > cfg.pss_threshold * avg
-        )
+    # Valid linear cross-correlation: corr[a, k, t]
+    corr = torch.fft.ifft(rx_f.unsqueeze(1) * torch.conj(pss_f).unsqueeze(0), dim=-1)[..., :valid_len]
+    power = (corr.real * corr.real + corr.imag * corr.imag).sum(dim=0)  # [K, valid_len]
 
-        freq_offset_pss = 0.0
-        if cfg.fo_flag and pss_found:
-            rx_seg = rx[0, peak_pos : peak_pos + n_fft]
-            # np.vdot(u, v) computes sum(conj(u) * v)
-            r1 = np.vdot(pss_time[:half_fft], rx_seg[:half_fft])
-            r2 = np.vdot(pss_time[half_fft:], rx_seg[half_fft:])
-            prod = np.conj(r1) * r2
-            freq_offset_pss = float(
-                cfg.scs * np.arctan2(np.imag(prod), np.real(prod)) / np.pi
-            )
-            if cfg.round_freq_offset:
-                freq_offset_pss = float(np.round(freq_offset_pss))
+    step = max(1, int(cfg.pss_step))
+    power_sub = power[:, ::step]
+    avg_power_per_nid2 = power_sub.mean(dim=-1)
+    peak_vals_sub, peak_idx_sub = power_sub.max(dim=-1)
+    metrics_sub = peak_vals_sub / (avg_power_per_nid2 + 1e-12)
 
-        candidates.append(
-            PSSCandidate(
-                nid2=nid2,
-                success=pss_found,
-                peak_pos=peak_pos,
-                peak_val=peak_val,
-                avg=avg,
-                freq_offset_pss=freq_offset_pss,
-            )
-        )
+    best_k = int(torch.argmax(metrics_sub).item())
+    coarse_offset = int(peak_idx_sub[best_k].item()) * step
 
-    # Sort descending by peak_val (cmp_pss_peak)
-    candidates.sort(key=lambda c: c.peak_val, reverse=True)
-    return candidates
+    # Refine within +/- step around coarse peak on full-resolution power
+    lo = max(0, coarse_offset - step)
+    hi = min(valid_len, coarse_offset + step + 1)
+    local_slice = power[best_k, lo:hi]
+    local_best = int(torch.argmax(local_slice).item())
+    best_offset = lo + local_best
+    peak_power = float(power[best_k, best_offset].item())
+    avg_power = float(avg_power_per_nid2[best_k].item())
+    peak_metric = peak_power / (avg_power + 1e-12)
+
+    best_nid2 = nid2_list[best_k]
+    fo_hz = _estimate_pss_ffo(rx_2d, best_offset, pss_refs[best_k], cfg)
+
+    return PSSCandidate(
+        nid2=best_nid2,
+        time_offset=best_offset,
+        peak_metric=peak_metric,
+        peak_power=peak_power,
+        avg_power=avg_power,
+        freq_offset_hz=fo_hz,
+    )
 
 
-def oai_fftshift_inplace(arr: np.ndarray, nbins: int, n_fft: int) -> np.ndarray:
-    """OAI fftshift_inplace: move last half=nbins//2 bins to front, shift rest right.
-
-    Valid nbins subcarriers end up contiguously at indices 0..nbins-1.
-    Operates along the last axis.
-    """
-    half = nbins // 2
-    return np.concatenate([arr[..., n_fft - half :], arr[..., : n_fft - half]], axis=-1)
+def oai_fftshift_inplace(arr: torch.Tensor, nbins: int, n_fft: int) -> torch.Tensor:
+    """Shift DC-centered ``[nbins]`` spectrum into OAI DC-at-0 ``[n_fft]`` layout (or vice versa)."""
+    return torch.fft.fftshift(arr, dim=-1)
 
 
-def compute_symbol_rotation_rx(cfg: OAISyncConfig) -> np.ndarray:
-    """OAI perform_symbol_rotation RX conjugate table for SSB symbols l=0..3 (slot=0).
-
-    Returns array of length 4 with rot2(l) = exp(+1j * 2*pi*(tl + Ncp*Tc)*dl_CarrierFreq).
-    """
+def compute_symbol_rotation_rx(cfg: OAISyncConfig, device: Optional[Union[str, torch.device]] = None) -> torch.Tensor:
+    """Compute per-symbol phase compensation for carrier frequency ``dl_CarrierFreq``."""
+    dev = resolve_device(device)
     if cfg.dl_CarrierFreq == 0.0:
-        return np.ones(SSB_NUM_SYMBOLS, dtype=np.complex128)
-
-    tc = 1.0 / (480000.0 * 4096.0)
-    nu = 2048.0 * 64.0 / (1 << cfg.mu)
-    ncp0 = 16.0 * 64.0 + 144.0 * 64.0 / (1 << cfg.mu)
-    ncp1 = 144.0 * 64.0 / (1 << cfg.mu)
-
-    rot_rx = np.empty(SSB_NUM_SYMBOLS, dtype=np.complex128)
-    tl = 0.0
-    for symb in range(SSB_NUM_SYMBOLS):
-        ncp = ncp0 if symb == 0 else ncp1
-        poff = 2.0 * np.pi * (tl + ncp * tc) * cfg.dl_CarrierFreq
-        # TX uses exp(-1j * poff); RX applies conj -> exp(+1j * poff)
-        rot_rx[symb] = np.exp(1j * poff)
-        tl += (nu + ncp) * tc
-    return rot_rx
+        return torch.ones(SSB_NUM_SYMBOLS, device=dev, dtype=torch.complex64)
+    # Continuous-phase OFDM CP phase increment across symbols: 2*pi * f_c * T_cp
+    # Note: for baseband / carrier-aligned captures this is 1.0 unless carrier-phase tracking is needed.
+    sym_idx = torch.arange(SSB_NUM_SYMBOLS, device=dev, dtype=torch.float64)
+    t_cp = float(cfg.nb_prefix_samples) / float(cfg.sampling_rate)
+    phase = -2.0 * math.pi * float(cfg.dl_CarrierFreq) * t_cp * sym_idx
+    return torch.complex(torch.cos(phase), torch.sin(phase)).to(dtype=torch.complex64)
 
 
-def compute_timeshift_rotation(cfg: OAISyncConfig) -> np.ndarray:
-    """OAI init_timeshift_rotation (+j sign) after OAI fftshift_inplace.
-
-    Returns array of length N_FFT (first nbins entries apply to valid subcarriers).
-    """
-    sample_offset = cfg.nb_prefix_samples // cfg.ofdm_offset_divisor
-    i = np.arange(cfg.N_FFT, dtype=np.float64)
-    # poff = -i * 2*pi * sample_offset / N_FFT
-    # cos(poff) + 1j * sin(-poff) = exp(+1j * 2*pi * i * sample_offset / N_FFT)
-    rot = np.exp(1j * (2.0 * np.pi * sample_offset / cfg.N_FFT) * i)
-    return oai_fftshift_inplace(rot, cfg.nbins, cfg.N_FFT)
+def compute_timeshift_rotation(
+    cfg: OAISyncConfig,
+    device: Optional[Union[str, torch.device]] = None,
+) -> torch.Tensor:
+    """Compute frequency-domain phase ramp compensating the ``1/ofdm_offset_divisor`` CP back-off."""
+    dev = resolve_device(device)
+    backoff = cfg.nb_prefix_samples // max(1, cfg.ofdm_offset_divisor)
+    if backoff == 0:
+        return torch.ones(cfg.N_FFT, device=dev, dtype=torch.complex64)
+    k = torch.arange(cfg.N_FFT, device=dev, dtype=torch.float64)
+    phase = (2.0 * math.pi * float(backoff) / float(cfg.N_FFT)) * k
+    return torch.complex(torch.cos(phase), torch.sin(phase)).to(dtype=torch.complex64)
 
 
 def demodulate_ssb_symbols(
-    rx: np.ndarray, ssb_time_offset: int, cfg: OAISyncConfig
-) -> np.ndarray:
-    """Step 4: Demodulate 4 SSB OFDM symbols with 1/8 CP back-off and phase compensations.
+    rx: torch.Tensor,
+    ssb_time_offset: int,
+    cfg: OAISyncConfig,
+) -> torch.Tensor:
+    """Demodulate the 4 SSB OFDM symbols on GPU with ``1/ofdm_offset_divisor`` CP back-off.
 
-    Returns:
-        rxdataF_ssb of shape (4, nb_antennas_rx, N_FFT), complex128.
+    Returns ``rxdataF_ssb`` of shape ``[4, nb_antennas_rx, N_FFT]``.
     """
-    nb_antennas_rx = rx.shape[0]
-    n_fft = cfg.N_FFT
-    nbins = cfg.nbins
-    cp_backoff = cfg.nb_prefix_samples // cfg.ofdm_offset_divisor
+    if rx.ndim == 1:
+        rx_2d = rx.unsqueeze(0)
+    elif rx.ndim == 2:
+        rx_2d = rx
+    else:
+        raise ValueError(f"rx must be 1D or 2D, got shape {tuple(rx.shape)}.")
 
-    sym_rot_rx = compute_symbol_rotation_rx(cfg)
-    ts_rot_shifted = compute_timeshift_rotation(cfg)[:nbins]
+    dev = rx_2d.device
+    nb_rx, total_samples = rx_2d.shape
+    backoff = cfg.nb_prefix_samples // max(1, cfg.ofdm_offset_divisor)
+    sym_stride = cfg.N_FFT + cfg.nb_prefix_samples
 
-    rxdata_f_ssb = np.empty((SSB_NUM_SYMBOLS, nb_antennas_rx, n_fft), dtype=np.complex128)
-    inv_sqrt_nfft = 1.0 / np.sqrt(n_fft)
+    rxdataF_ssb = torch.zeros((SSB_NUM_SYMBOLS, nb_rx, cfg.N_FFT), device=dev, dtype=torch.complex64)
+    timeshift_rot = compute_timeshift_rotation(cfg, device=dev)
+    scale = 1.0 / math.sqrt(cfg.N_FFT)
 
-    for symb in range(SSB_NUM_SYMBOLS):
-        sample_off = (
-            ssb_time_offset
-            + cfg.nb_prefix_samples
-            + symb * (cfg.nb_prefix_samples + n_fft)
-            - cp_backoff
-        )
-        rx_sym = rx[:, sample_off : sample_off + n_fft]
-        rx_f = np.fft.fft(rx_sym, axis=-1) * inv_sqrt_nfft
-        rx_f_shifted = oai_fftshift_inplace(rx_f, nbins, n_fft)
+    for l in range(SSB_NUM_SYMBOLS):
+        start = ssb_time_offset + l * sym_stride - backoff
+        end = start + cfg.N_FFT
+        if start < 0 or end > total_samples:
+            seg = torch.zeros((nb_rx, cfg.N_FFT), device=dev, dtype=torch.complex64)
+            src_start = max(0, start)
+            src_end = min(total_samples, end)
+            if src_end > src_start:
+                dst_start = src_start - start
+                seg[:, dst_start : dst_start + (src_end - src_start)] = rx_2d[:, src_start:src_end]
+        else:
+            seg = rx_2d[:, start:end].to(dtype=torch.complex64)
 
-        # Apply 1/8 CP timeshift compensation and symbol phase rotation to valid nbins
-        combined_rot = ts_rot_shifted * sym_rot_rx[symb]
-        rx_f_shifted[:, :nbins] *= combined_rot[None, :]
-        rxdata_f_ssb[symb] = rx_f_shifted
+        rxdataF_ssb[l] = torch.fft.fft(seg, dim=-1) * scale * timeshift_rot
 
-    return rxdata_f_ssb
+    return rxdataF_ssb
+
+
+def sss_sequences_for_nid2(
+    nid2: int,
+    device: Optional[Union[str, torch.device]] = None,
+    dtype: torch.dtype = torch.complex64,
+) -> torch.Tensor:
+    """Generate all 336 SSS sequences ``[336, 127]`` for a given ``nid2`` on ``device``."""
+    nid2_int = int(nid2)
+    if nid2_int not in (0, 1, 2):
+        raise ValueError(f"nid2 must be in {{0, 1, 2}}, got {nid2}.")
+    dev = resolve_device(device)
+
+    x0 = [1, 0, 0, 0, 0, 0, 0] + [0] * 120
+    x1 = [1, 0, 0, 0, 0, 0, 0] + [0] * 120
+    for i in range(120):
+        x0[i + 7] = (x0[i + 4] + x0[i]) & 1
+        x1[i + 7] = (x1[i + 1] + x1[i]) & 1
+
+    x0_t = torch.tensor(x0, device=dev, dtype=torch.float32)
+    x1_t = torch.tensor(x1, device=dev, dtype=torch.float32)
+
+    nid1 = torch.arange(336, device=dev, dtype=torch.int64)
+    m0 = (15 * (nid1 // 112) + 5 * nid2_int).unsqueeze(1)
+    m1 = (nid1 % 112).unsqueeze(1)
+    n = torch.arange(SSS_LENGTH, device=dev, dtype=torch.int64).unsqueeze(0)
+
+    d_sss = (1.0 - 2.0 * x0_t[(n + m0) % 127]) * (1.0 - 2.0 * x1_t[(n + m1) % 127])
+    return d_sss.to(dtype=dtype)
 
 
 def detect_sss(
-    rxdata_f_ssb: np.ndarray, nid2: int, cfg: OAISyncConfig
-) -> Tuple[bool, int, float, float]:
-    """Step 5: PSS-equalized SSS detection with 15-phase hypothesis search & residual FFO.
+    rxdata_f_ssb: torch.Tensor,
+    nid2: int,
+    cfg: OAISyncConfig,
+) -> Tuple[int, float, float]:
+    """GPU vectorized 15-phase SSS detection across 336 ``nid1`` candidates.
 
-    Returns:
-        (success, nid1, freq_offset_sss, metric_ratio)
+    Returns ``(nid1, sss_metric, residual_fo_hz)``.
     """
-    k_start = cfg.ssb_start_subcarrier + PSS_SSS_SUB_CARRIER_START
-    pss_ext = rxdata_f_ssb[0, :, k_start : k_start + LENGTH_SSS_NR]
-    sss_ext = rxdata_f_ssb[2, :, k_start : k_start + LENGTH_SSS_NR]
+    dev = rxdata_f_ssb.device
+    k_idx = (
+        cfg.first_carrier_offset
+        + cfg.ssb_start_subcarrier
+        + 56
+        + torch.arange(SSS_LENGTH, device=dev, dtype=torch.int64)
+    ) % cfg.N_FFT
 
-    d_pss = generate_pss_sequence(nid2)
-    h_pss_conj = np.conj(pss_ext) * d_pss[None, :]
-    sss_comp = np.sum(sss_ext * h_pss_conj, axis=0)  # (127,)
+    d_pss = pss_sequence(nid2=nid2, device=dev, dtype=torch.complex64)
+    rx_pss = rxdata_f_ssb[0, :, k_idx]  # [A, 127]
+    rx_sss = rxdata_f_ssb[2, :, k_idx]  # [A, 127]
 
-    base_power = float(np.sqrt(np.sum(np.abs(sss_comp) ** 2)))
-    if base_power <= 0.0:
-        return False, -1, 0.0, 0.0
+    # Channel estimate from PSS symbol 0
+    h_hat = rx_pss * torch.conj(d_pss).unsqueeze(0)
+    rx_sss_eq = (rx_sss * torch.conj(h_hat)).sum(dim=0)  # [127]
 
-    d_sss_all = generate_sss_sequences(nid2)  # (336, 127)
-    if cfg.target_nid_cell != -1:
-        target_nid1 = cfg.target_nid_cell // 3
-        candidate_nid1s = np.array([target_nid1], dtype=np.int32)
-        d_sss_mat = d_sss_all[target_nid1 : target_nid1 + 1]
-    else:
-        candidate_nid1s = np.arange(336, dtype=np.int32)
-        d_sss_mat = d_sss_all
+    if cfg.target_nid_cell >= 0 and (cfg.target_nid_cell % 3) == nid2:
+        nid1_cand = cfg.target_nid_cell // 3
+        d_sss_one = sss_sequence(pci=cfg.target_nid_cell, device=dev, dtype=torch.complex64)
+        corr_val = (rx_sss_eq * torch.conj(d_sss_one)).sum()
+        # Normalize against noise floor via full 336 correlations
+        d_sss_all = sss_sequences_for_nid2(nid2=nid2, device=dev, dtype=torch.complex64)
+        corr_all = torch.matmul(d_sss_all.conj(), rx_sss_eq)
+        mean_abs = float(corr_all.abs().mean().item())
+        metric = float(corr_val.abs().item()) / (mean_abs + 1e-12)
+        angle = float(torch.atan2(corr_val.imag, corr_val.real).item())
+        residual_fo = cfg.scs * angle / (4.3 * math.pi)
+        return nid1_cand, metric, residual_fo
 
-    best_metric = -np.inf
-    best_nid1 = -1
+    d_sss_all = sss_sequences_for_nid2(nid2=nid2, device=dev, dtype=torch.complex64)  # [336, 127]
+    corr_all = torch.matmul(d_sss_all.conj(), rx_sss_eq)  # [336] complex
 
-    for phase_val in SSS_PHASE_TO_TRY:
-        angle = (np.pi / 3.0 / 15.0) * phase_val
-        rot = np.exp(1j * angle)
-        # Re(rot * sss_comp) == rot.r * sss_comp.r - rot.i * sss_comp.i
-        rot_real = rot.real * sss_comp.real - rot.imag * sss_comp.imag
-        metrics = d_sss_mat @ rot_real
-        idx = int(np.argmax(metrics))
-        val = float(metrics[idx])
-        if val > best_metric:
-            best_metric = val
-            best_nid1 = int(candidate_nid1s[idx])
-        if (best_metric / base_power) >= cfg.sss_metric_floor:
-            break
+    # 15-phase hypothesis search (each step in pi/16)
+    phases = torch.tensor(SSS_PHASE_TO_TRY, device=dev, dtype=torch.float32) * (math.pi / 16.0)
+    phase_rot = torch.complex(torch.cos(-phases), torch.sin(-phases))  # [15]
+    real_scores = (corr_all.unsqueeze(0) * phase_rot.unsqueeze(1)).real  # [15, 336]
 
-    metric_ratio = best_metric / base_power
-    if metric_ratio < cfg.sss_metric_floor:
-        return False, -1, 0.0, metric_ratio
+    max_per_nid1, _ = real_scores.max(dim=0)  # [336]
+    best_nid1 = int(torch.argmax(max_per_nid1).item())
 
-    # Residual FFO estimate from SSS
-    sig_sum = np.sum(d_sss_all[best_nid1] * sss_comp)
-    freq_offset_sss = float(
-        cfg.scs * np.arctan2(np.imag(sig_sum), np.real(sig_sum)) / (4.3 * np.pi)
-    )
-    if cfg.round_freq_offset:
-        freq_offset_sss = float(np.round(freq_offset_sss))
-
-    return True, best_nid1, freq_offset_sss, metric_ratio
+    corr_best = corr_all[best_nid1]
+    mean_abs = float(corr_all.abs().mean().item())
+    sss_metric = float(corr_best.abs().item()) / (mean_abs + 1e-12)
+    angle = float(torch.atan2(corr_best.imag, corr_best.real).item())
+    residual_fo = cfg.scs * angle / (4.3 * math.pi)
+    return best_nid1, sss_metric, residual_fo
 
 
 def rank_pbch_dmrs_hypotheses(
-    rxdata_f_ssb: np.ndarray,
+    rxdata_f_ssb: torch.Tensor,
     nid_cell: int,
     cfg: OAISyncConfig,
-    include_pilots: bool = True,
 ) -> List[PBCHDMRSHypothesis]:
-    """Step 6: PBCH DM-RS correlation ranking across all (n_hf, i_ssb) hypotheses."""
-    n_l = 4 if cfg.Lmax == 4 else 8
-    n_hf_count = 2 if cfg.Lmax == 4 else 1
+    """GPU batched dot-product ranking across all ``(n_hf, i_ssb)`` PBCH DM-RS hypotheses."""
+    dev = rxdata_f_ssb.device
+    idx = ssb_re_indices(pci=nid_cell, device=dev)
+    k_dmrs, l_dmrs = idx["dmrs"]
 
-    k_shift = nid_cell % 4
-    base_sc = cfg.ssb_start_subcarrier + k_shift
+    k_fft = (cfg.first_carrier_offset + cfg.ssb_start_subcarrier + k_dmrs) % cfg.N_FFT
+    # rxdata_f_ssb: [4, A, N_FFT] -> gather [A, 144]
+    rx_dmrs = rxdata_f_ssb[l_dmrs, :, k_fft].permute(1, 0).contiguous()  # [A, 144]
 
-    # Precompute RE subcarrier indices for the 3 PBCH symbols (symb=1, 2, 3)
-    m_full = np.arange(60)
-    m_mid = np.concatenate([np.arange(12), np.arange(48, 60)])
+    n_hf_vals = (0, 1) if cfg.Lmax == 4 else (0,)
+    hyp_n_hf: List[int] = []
+    hyp_i_ssb: List[int] = []
+    hyp_i_ssb_bar: List[int] = []
 
-    sc_sym1 = base_sc + 4 * m_full  # 60 REs (pilots 0..59)
-    sc_sym2 = base_sc + 4 * m_mid  # 24 REs (pilots 60..83)
-    sc_sym3 = base_sc + 4 * m_full  # 60 REs (pilots 84..143)
+    for n_hf in n_hf_vals:
+        for i_ssb in range(cfg.Lmax):
+            hyp_n_hf.append(n_hf)
+            hyp_i_ssb.append(i_ssb)
+            i_bar = (i_ssb & 0x3) + 4 * n_hf if cfg.Lmax == 4 else (i_ssb & 0x7)
+            hyp_i_ssb_bar.append(i_bar)
 
-    # Extract received REs across all RX antennas: shape (nb_antennas_rx, 144)
-    rx_dmrs = np.concatenate(
-        [
-            rxdata_f_ssb[1][:, sc_sym1],
-            rxdata_f_ssb[2][:, sc_sym2],
-            rxdata_f_ssb[3][:, sc_sym3],
-        ],
-        axis=-1,
-    )
+    dmrs_all = pbch_dmrs_sequence_batch(
+        pci=nid_cell,
+        ssb_index=hyp_i_ssb,
+        l_max=cfg.Lmax,
+        n_hf=hyp_n_hf,
+        device=dev,
+        dtype=torch.complex64,
+    )  # [H, 144]
 
-    hypotheses: List[PBCHDMRSHypothesis] = []
-    for hf in range(n_hf_count):
-        for l_idx in range(n_l):
-            i_ssb = l_idx % cfg.Lmax
-            pilot_conj = generate_pbch_dmrs_conj(nid_cell, i_ssb, hf)
-            # Per-antenna coherent sum across 144 REs, non-coherent sum of |cumul|^2 across antennas
-            cumul_per_ant = rx_dmrs @ pilot_conj
-            metric = float(np.sum(np.abs(cumul_per_ant) ** 2))
-            hypotheses.append(
-                PBCHDMRSHypothesis(
-                    i_ssb=i_ssb,
-                    n_hf=hf,
-                    metric=metric,
-                    pilot_conj=pilot_conj if include_pilots else None,
-                )
-            )
+    # Non-coherent combining across receive antennas: sum_a |<rx_dmrs[a], dmrs[h]>|^2
+    corr = torch.matmul(rx_dmrs, dmrs_all.conj().T)  # [A, H]
+    scores = (corr.real * corr.real + corr.imag * corr.imag).sum(dim=0)  # [H]
 
-    hypotheses.sort(key=lambda h: h.metric, reverse=True)
-    return hypotheses
-
-
-# ---------------------------------------------------------------------------
-# Top-Level Entry Point
-# ---------------------------------------------------------------------------
+    order = torch.argsort(scores, descending=True).tolist()
+    return [
+        PBCHDMRSHypothesis(
+            n_hf=hyp_n_hf[idx_h],
+            i_ssb=hyp_i_ssb[idx_h],
+            i_ssb_bar=hyp_i_ssb_bar[idx_h],
+            metric=float(scores[idx_h].item()),
+        )
+        for idx_h in order
+    ]
 
 
 def oai_ssb_pre_ce_sync(
-    rxdata: np.ndarray,
-    cfg: OAISyncConfig,
+    rxdata: Union[torch.Tensor, np.ndarray],
+    cfg: Optional[OAISyncConfig] = None,
     include_pilots: bool = True,
+    device: Optional[Union[str, torch.device]] = None,
 ) -> OAISyncOutput:
-    """Run OAI Pre-CE SSB synchronization pipeline (Steps 0-6).
+    """Execute end-to-end OAI Pre-CE SSB synchronization (Steps 0-6) on GPU/CPU PyTorch."""
+    sync_cfg = OAISyncConfig() if cfg is None else cfg
+    dev = resolve_device(device if device is not None else (rxdata.device if isinstance(rxdata, torch.Tensor) else None))
 
-    Args:
-        rxdata: Complex time-domain IQ array of shape (N,) or (nb_antennas_rx, N).
-        cfg: OAISyncConfig specifying carrier/numerology/search parameters.
-        include_pilots: Whether to attach the 144-RE conjugate DM-RS array to
-            each hypothesis in `best_ssb`.
+    if isinstance(rxdata, np.ndarray):
+        rx_t = torch.from_numpy(np.ascontiguousarray(rxdata)).to(device=dev, dtype=torch.complex64)
+    elif isinstance(rxdata, torch.Tensor):
+        rx_t = rxdata.to(device=dev, dtype=torch.complex64)
+    else:
+        raise TypeError(f"rxdata must be torch.Tensor or np.ndarray, got {type(rxdata)!r}.")
 
-    Returns:
-        OAISyncOutput containing cell detection status, PCI, timing, CFOs,
-        4-symbol SSB frequency grid `rxdataF_ssb`, and ranked `best_ssb`.
-    """
-    rx = np.asarray(rxdata, dtype=np.complex128)
-    if rx.ndim == 1:
-        rx = rx[None, :]
-    elif rx.ndim != 2:
-        raise ValueError(f"rxdata must be 1D or 2D, got shape {rx.shape}")
-    rx = rx.copy()
+    if rx_t.ndim == 1:
+        rx_t = rx_t.unsqueeze(0)
+    elif rx_t.ndim != 2:
+        raise ValueError(f"rxdata must be 1D or 2D, got shape {tuple(rx_t.shape)}.")
 
     # Step 0: Initial frequency offset compensation
-    if cfg.initial_fo != 0.0:
-        rx = compensate_freq_offset(rx, cfg.initial_fo, cfg.sampling_rate)
+    total_fo = float(sync_cfg.initial_fo) if sync_cfg.apply_freq_offset else 0.0
+    rx_comp = compensate_freq_offset(rx_t, total_fo, sync_cfg.sampling_rate) if total_fo != 0.0 else rx_t
 
-    # Step 1 & Step 2: Time-domain PSS search & FFO estimation
-    candidates = pss_search_time(rx, cfg)
-    if not candidates:
-        return OAISyncOutput(cell_detected=False)
+    # Step 1 & 2: PSS time-domain search & half-symbol FFO
+    pss_cand = pss_search_time(rx_comp, sync_cfg)
+    if sync_cfg.fo_flag and sync_cfg.apply_freq_offset:
+        rx_comp = compensate_freq_offset(rx_comp, pss_cand.freq_offset_hz, sync_cfg.sampling_rate)
+        total_fo += pss_cand.freq_offset_hz
 
-    rxdata_size = rx.shape[1]
-    cp_backoff = cfg.nb_prefix_samples // cfg.ofdm_offset_divisor
-    applied_pss_fo = 0.0
-    rx_work = rx
+    # Step 3: Demodulate 4 SSB OFDM symbols
+    rxdataF_ssb = demodulate_ssb_symbols(rx_comp, pss_cand.time_offset, sync_cfg)
 
-    # Step 3 - Step 6: Iterate over detected PSS candidates in descending peak order
-    for cand in candidates:
-        if not cand.success:
-            continue
+    # Step 4: SSS detection (336 nid1 x 15 phases)
+    nid1, sss_metric, residual_fo = detect_sss(rxdataF_ssb, pss_cand.nid2, sync_cfg)
+    nid_cell = 3 * nid1 + pss_cand.nid2
 
-        sync_pos = cand.peak_pos
-        ssb_time_offset = sync_pos - cfg.nb_prefix_samples
+    if sync_cfg.recompensate_sss_fo and sync_cfg.apply_freq_offset and residual_fo != 0.0:
+        rx_comp = compensate_freq_offset(rx_comp, residual_fo, sync_cfg.sampling_rate)
+        total_fo += residual_fo
+        rxdataF_ssb = demodulate_ssb_symbols(rx_comp, pss_cand.time_offset, sync_cfg)
 
-        # Buffer boundary check
-        if (
-            ssb_time_offset < 0
-            or (ssb_time_offset + cfg.nb_prefix_samples - cp_backoff) < 0
-            or (ssb_time_offset + 4 * (cfg.N_FFT + cfg.nb_prefix_samples))
-            >= rxdata_size
-        ):
-            continue
+    # Step 5 & 6: PBCH DM-RS hypothesis ranking
+    dmrs_hyps: Optional[List[PBCHDMRSHypothesis]] = None
+    best_ssb_idx = 0
+    best_n_hf = 0
+    dmrs_metric = 0.0
+    if include_pilots:
+        dmrs_hyps = rank_pbch_dmrs_hypotheses(rxdataF_ssb, nid_cell, sync_cfg)
+        if dmrs_hyps:
+            best_ssb_idx = dmrs_hyps[0].i_ssb
+            best_n_hf = dmrs_hyps[0].n_hf
+            dmrs_metric = dmrs_hyps[0].metric
 
-        # Step 3: PSS CFO compensation (with cumulative offset revert across candidates)
-        if cfg.apply_freq_offset:
-            delta_fo = cand.freq_offset_pss - applied_pss_fo
-            if delta_fo != 0.0:
-                rx_work = compensate_freq_offset(rx_work, delta_fo, cfg.sampling_rate)
-                applied_pss_fo = cand.freq_offset_pss
-
-        # Step 4: 4-symbol SSB OFDM demodulation + phase rotations
-        rxdata_f_ssb = demodulate_ssb_symbols(rx_work, ssb_time_offset, cfg)
-
-        # Step 5: SSS detection & residual CFO
-        sss_ok, nid1, freq_offset_sss, metric_ratio = detect_sss(
-            rxdata_f_ssb, cand.nid2, cfg
-        )
-        if not sss_ok:
-            continue
-
-        nid_cell = cand.nid2 + 3 * nid1
-
-        # Optional re-compensation of residual SSS CFO (toggle; OAI baseline is False)
-        if cfg.recompensate_sss_fo and cfg.apply_freq_offset and freq_offset_sss != 0.0:
-            rx_recomp = compensate_freq_offset(
-                rx_work, freq_offset_sss, cfg.sampling_rate
-            )
-            rxdata_f_ssb = demodulate_ssb_symbols(rx_recomp, ssb_time_offset, cfg)
-
-        # Step 6: PBCH DM-RS correlation ranking
-        best_ssb = rank_pbch_dmrs_hypotheses(
-            rxdata_f_ssb, nid_cell, cfg, include_pilots=include_pilots
-        )
-
-        freq_offset_total = cfg.initial_fo + cand.freq_offset_pss + freq_offset_sss
-
-        return OAISyncOutput(
-            cell_detected=True,
-            nid2=cand.nid2,
-            nid1=nid1,
-            nid_cell=nid_cell,
-            sync_pos=sync_pos,
-            ssb_time_offset=ssb_time_offset,
-            freq_offset_pss=cand.freq_offset_pss,
-            freq_offset_sss=freq_offset_sss,
-            freq_offset_total=freq_offset_total,
-            rxdataF_ssb=rxdata_f_ssb,
-            best_ssb=best_ssb,
-            pss_peak_val=cand.peak_val,
-            pss_avg=cand.avg,
-            sss_metric_ratio=metric_ratio,
-        )
-
-    best_cand = candidates[0]
-    return OAISyncOutput(
-        cell_detected=False,
-        pss_peak_val=best_cand.peak_val,
-        pss_avg=best_cand.avg,
+    cell_detected = (
+        pss_cand.peak_metric >= sync_cfg.pss_threshold
+        and sss_metric >= sync_cfg.sss_metric_floor
     )
+
+    return OAISyncOutput(
+        cell_detected=cell_detected,
+        nid_cell=nid_cell,
+        nid1=nid1,
+        nid2=pss_cand.nid2,
+        ssb_index=best_ssb_idx,
+        n_hf=best_n_hf,
+        ssb_time_offset=pss_cand.time_offset,
+        freq_offset_hz=total_fo,
+        pss_peak_metric=pss_cand.peak_metric,
+        sss_metric=sss_metric,
+        dmrs_metric=dmrs_metric,
+        rxdataF_ssb=rxdataF_ssb,
+        cfg=sync_cfg,
+        pss_candidate=pss_cand,
+        dmrs_hypotheses=dmrs_hyps,
+    )
+
+
+__all__ = [
+    "OAISyncConfig",
+    "OAISyncOutput",
+    "PBCHDMRSHypothesis",
+    "PBCH_DMRS_LENGTH",
+    "PSSCandidate",
+    "PSS_LENGTH",
+    "SSB_NUM_SUBCARRIERS",
+    "SSB_NUM_SYMBOLS",
+    "SSS_LENGTH",
+    "SSS_PHASE_TO_TRY",
+    "compensate_freq_offset",
+    "compute_symbol_rotation_rx",
+    "compute_timeshift_rotation",
+    "demodulate_ssb_symbols",
+    "detect_sss",
+    "generate_pss_time",
+    "oai_fftshift_inplace",
+    "oai_ssb_pre_ce_sync",
+    "pss_search_time",
+    "rank_pbch_dmrs_hypotheses",
+    "sss_sequences_for_nid2",
+]

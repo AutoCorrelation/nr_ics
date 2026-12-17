@@ -1,303 +1,319 @@
-"""Unit tests for the unified evaluation engine (src/eval/metrics.py & evaluator.py)."""
+"""Unit and end-to-end GPU tests for evaluation metrics, evaluator engine, and CLI scripts."""
 
 from __future__ import annotations
 
-import hashlib
+import json
 import math
 from pathlib import Path
+import subprocess
+import sys
 
-import numpy as np
 import pytest
 import torch
-import torch.nn as nn
 
-from src.baselines.ls import estimate_ls_interp
-from src.data.channel import ChannelConfig, RealizationParams, SionnaSSBChannelGenerator
-from src.data.nrdump import discover_nrdump_files
-from src.eval.evaluator import (
-    evaluate_nrdump,
-    evaluate_synthetic,
-    make_classical_estimators,
-)
-from src.eval.metrics import (
+from src.baselines import SionnaSSBEstimatorSuite
+from src.data.channel import ChannelConfig, generate_channel_batch
+from src.eval import (
     decode_pbch_with_ce,
+    evaluate_nrdump_baselines,
+    evaluate_synthetic_baselines,
+    nmse_dmrs_576,
     nmse_full,
     nmse_pbch,
     pbch_evm_percent,
-    profile_model_complexity,
     summarize_bler_mdr,
 )
-from src.standard.bch import bch_encode, pbch_encode
-from src.standard.sequences import build_ssb_grid, pbch_indices
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-NRDUMP_ROOT = REPO_ROOT / "NRdump"
+from src.standard.bch import bch_payload_generate, generate_ssb_tx_grid_batch
+from src.standard.sequences import ssb_re_masks
+from src.utils.seed import set_global_seed
 
 
-def _file_fingerprint(path: Path) -> tuple[str, int, int]:
-    stat = path.stat()
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest(), stat.st_size, stat.st_mtime_ns
+def test_nmse_metrics_shapes_and_re_masks(compute_device: str) -> None:
+    set_global_seed(42)
+    dev = torch.device(compute_device)
+
+    # Test [B, 1, 240, 4], [B, 240, 4], [B, 4, 240, 4], and [240, 4]
+    for shape in ((3, 1, 240, 4), (3, 240, 4), (3, 4, 240, 4), (240, 4)):
+        h_true = torch.complex(
+            torch.randn(shape, device=dev),
+            torch.randn(shape, device=dev),
+        ).to(torch.complex64)
+        h_est = h_true.clone()
+
+        pci = 17 if len(shape) == 2 else [12, 13, 14]
+        lin_p, db_p = nmse_pbch(h_est, h_true, pci=pci)
+        lin_d, db_d = nmse_dmrs_576(h_est, h_true)
+        lin_f, db_f = nmse_full(h_est, h_true)
+
+        expected_shape = () if len(shape) == 2 else (3,)
+        assert lin_p.shape == expected_shape
+        assert db_p.shape == expected_shape
+        assert lin_d.shape == expected_shape
+        assert lin_f.shape == expected_shape
+        assert torch.all(lin_p < 1e-10)
+        assert torch.all(db_p <= -119.0)
+        assert torch.all(db_d <= -119.0)
+        assert torch.all(db_f <= -119.0)
+
+    # Verify nmse_pbch ignores PSS/SSS/DM-RS and nmse_dmrs_576 ignores PSS/SSS
+    h_t = torch.ones((1, 1, 240, 4), device=dev, dtype=torch.complex64)
+    h_e = h_t.clone()
+    masks = ssb_re_masks(pci=5, device=dev)
+    h_e[0, 0, masks["pss"]] = 99.0
+    h_e[0, 0, masks["sss"]] = -50.0
+    h_e[0, 0, masks["dmrs"]] = 10.0
+
+    lin_pbch, _ = nmse_pbch(h_e, h_t, pci=5)
+    lin_dmrs, _ = nmse_dmrs_576(h_e, h_t)
+    lin_full, _ = nmse_full(h_e, h_t)
+
+    assert float(lin_pbch.item()) == pytest.approx(0.0, abs=1e-9)
+    assert float(lin_dmrs.item()) > 1.0  # DM-RS was perturbed
+    assert float(lin_full.item()) > float(lin_dmrs.item())
 
 
-def test_nmse_pbch_and_full() -> None:
-    """Verify linear and dB NMSE on 432 PBCH REs and full 960 SSB REs."""
-    rng = np.random.default_rng(123)
-    h_true = (rng.standard_normal((240, 4)) + 1j * rng.standard_normal((240, 4))) / np.sqrt(2.0)
-    pci = 42
+def test_pbch_evm_percent_and_summarize_bler_mdr(compute_device: str) -> None:
+    dev = torch.device(compute_device)
+    inv_sqrt2 = 1.0 / math.sqrt(2.0)
+    signs = torch.tensor([1.0, -1.0], device=dev)
+    re = signs[torch.randint(0, 2, (4, 432), device=dev)] * inv_sqrt2
+    im = signs[torch.randint(0, 2, (4, 432), device=dev)] * inv_sqrt2
+    clean_qpsk = torch.complex(re, im).to(torch.complex64)
 
-    # Exact match
-    lin_p, db_p = nmse_pbch(h_true, h_true, pci)
-    lin_f, db_f = nmse_full(h_true, h_true)
-    assert lin_p == pytest.approx(0.0, abs=1e-12)
-    assert lin_f == pytest.approx(0.0, abs=1e-12)
-    assert db_p <= -119.0
-    assert db_f <= -119.0
+    evm_clean = pbch_evm_percent(clean_qpsk)
+    assert evm_clean.shape == (4,)
+    assert torch.allclose(evm_clean, torch.zeros(4, device=dev), atol=1e-5)
 
-    # Uniform 10% amplitude error -> NMSE = 0.01 (-20 dB)
-    h_est = 1.1 * h_true
-    lin_p, db_p = nmse_pbch(h_est, h_true, pci)
-    lin_f, db_f = nmse_full(h_est, h_true)
-    assert lin_p == pytest.approx(0.01, rel=1e-6)
-    assert db_p == pytest.approx(-20.0, abs=1e-4)
-    assert lin_f == pytest.approx(0.01, rel=1e-6)
-    assert db_f == pytest.approx(-20.0, abs=1e-4)
+    evm_1d = pbch_evm_percent(clean_qpsk[0] + 0.1)
+    assert evm_1d.ndim == 0
+    assert float(evm_1d.item()) > 5.0
 
-    # Error placed ONLY outside PBCH REs should leave nmse_pbch == 0 while nmse_full > 0
-    h_outside = h_true.copy()
-    k_pbch, l_pbch = pbch_indices(pci)
-    mask_pbch = np.zeros((240, 4), dtype=bool)
-    mask_pbch[k_pbch, l_pbch] = True
-    h_outside[~mask_pbch] += 1.0
-    lin_p2, _ = nmse_pbch(h_outside, h_true, pci)
-    lin_f2, _ = nmse_full(h_outside, h_true)
-    assert lin_p2 == pytest.approx(0.0, abs=1e-12)
-    assert lin_f2 > 0.1
-
-
-def test_pbch_evm_percent() -> None:
-    """Verify QPSK EVM % for ideal and perturbed constellations."""
-    ideal = np.array([1 + 1j, 1 - 1j, -1 + 1j, -1 - 1j], dtype=np.complex128) / np.sqrt(2.0)
-    assert pbch_evm_percent(ideal) == pytest.approx(0.0, abs=1e-12)
-
-    # 10% radial perturbation -> 10% EVM
-    perturbed = 1.1 * ideal
-    assert pbch_evm_percent(perturbed) == pytest.approx(10.0, rel=1e-6)
-
-
-def test_decode_pbch_with_ce_roundtrip() -> None:
-    """Verify MMSE equalization + Polar SCL decoding recovers exact MIB & CRC-24C."""
-    rng = np.random.default_rng(7)
-    pci = 508
-    ssb_index = 3
-    sfn = 123
-    hrf = 1
-    mib = rng.integers(0, 2, size=24, dtype=np.uint8)
-
-    bch_cw = bch_encode(mib=mib, sfn=sfn, hrf=hrf, l_max=8, idx_offset=0, pci=pci)
-    pbch_syms = pbch_encode(bch_cw, pci=pci, v=ssb_index % 8)
-    tx_grid = build_ssb_grid(pci=pci, i_bar_ssb=ssb_index, pbch_symbols=pbch_syms)
-
-    # Smooth fading channel + high-SNR AWGN
-    h_true = (0.8 + 0.6j) * np.ones((240, 4), dtype=np.complex128)
-    nv = 1e-3
-    noise = np.sqrt(nv / 2.0) * (
-        rng.standard_normal((240, 4)) + 1j * rng.standard_normal((240, 4))
-    )
-    rx_grid = h_true * tx_grid + noise
-
-    res = decode_pbch_with_ce(
-        rx_grid=rx_grid,
-        h_est=h_true,
-        pci=pci,
-        ssb_index=ssb_index,
-        noise_var=nv,
-        l_max=8,
-        list_size=8,
-    )
-    assert res["crc_ok"] is True
-    assert res["block_error"] == 0
-    assert res["evm_percent"] < 10.0
-    assert np.array_equal(res["mib"], mib)
-    assert res["sfn_lsb"] == (sfn & 0xF)
-    assert res["hrf"] == hrf
-
-
-def test_summarize_bler_mdr() -> None:
-    """Verify MDR, Conditional/Overall BLER invariants, and n_detected == 0 NaN handling."""
-    # Case 1: Zero detections -> conditional_bler_pct must be NaN, overall_bler == 100%
-    none_detected = [
-        {"detected": False, "pci_match": False, "block_error": 1, "nmse_pbch_db": -5.0, "nmse_full_db": -4.0},
-        {"detected": False, "pci_match": False, "block_error": 1, "nmse_pbch_db": -3.0, "nmse_full_db": -2.0},
+    records = [
+        {
+            "cell_detected": True,
+            "pci_correct": True,
+            "crc_ok": True,
+            "nmse_pbch_db": -20.0,
+            "nmse_dmrs_db": -19.0,
+            "nmse_full_db": -15.0,
+            "evm_pct": 8.0,
+        },
+        {
+            "cell_detected": True,
+            "pci_correct": False,
+            "crc_ok": False,
+            "nmse_pbch_db": -10.0,
+            "nmse_dmrs_db": -9.0,
+            "nmse_full_db": -5.0,
+            "evm_pct": 22.0,
+        },
+        {
+            "cell_detected": False,
+            "pci_correct": False,
+            "crc_ok": False,
+            "evm_pct": float("nan"),
+        },
+        {
+            "cell_detected": True,
+            "pci_correct": True,
+            "crc_ok": True,
+            "nmse_pbch_db": -18.0,
+            "evm_pct": 12.0,
+        },
     ]
-    agg0 = summarize_bler_mdr(none_detected)
-    assert agg0["n_trials"] == 2
-    assert agg0["n_detected"] == 0
-    assert agg0["n_correct_pci"] == 0
-    assert math.isnan(float(agg0["conditional_bler_pct"]))
-    assert agg0["overall_bler_pct"] == pytest.approx(100.0)
-    assert agg0["pss_sss_mdr_strict_pct"] == pytest.approx(100.0)
-    assert agg0["pss_sss_mdr_nodetect_pct"] == pytest.approx(100.0)
-
-    # Case 2: Mixed records (4 trials: 3 detected, 2 correct PCI, 2 CRC pass)
-    mixed = [
-        {"detected": True, "pci_match": True, "block_error": 0, "nmse_pbch_db": -15.0, "nmse_full_db": -14.0, "evm_percent": 8.0},
-        {"detected": True, "pci_match": True, "block_error": 0, "nmse_pbch_db": -13.0, "nmse_full_db": -12.0, "evm_percent": 10.0},
-        {"detected": True, "pci_match": False, "block_error": 1, "nmse_pbch_db": -5.0, "nmse_full_db": -4.0, "evm_percent": 40.0},
-        {"detected": False, "pci_match": False, "block_error": 1, "nmse_pbch_db": -1.0, "nmse_full_db": -1.0, "evm_percent": float("nan")},
-    ]
-    agg = summarize_bler_mdr(mixed)
-    assert agg["n_trials"] == 4
-    assert agg["n_detected"] == 3
-    assert agg["n_correct_pci"] == 2
-    assert agg["pss_sss_mdr_strict_pct"] == pytest.approx(50.0)
-    assert agg["pss_sss_mdr_nodetect_pct"] == pytest.approx(25.0)
-    assert agg["conditional_bler_pct"] == pytest.approx(100.0 / 3.0)
-    assert agg["overall_bler_pct"] == pytest.approx(50.0)
-    assert agg["overall_bler_pct"] >= agg["conditional_bler_pct"]
-    assert agg["mean_nmse_pbch_db"] == pytest.approx(-8.5)
-    assert agg["mean_evm_pct"] == pytest.approx((8.0 + 10.0 + 40.0) / 3.0)
+    summary = summarize_bler_mdr(records)
+    assert summary["n_trials"] == 4
+    assert summary["n_detected"] == 3
+    assert summary["n_correct_pci"] == 2
+    assert summary["pss_sss_mdr_strict_pct"] == pytest.approx(50.0)
+    assert summary["pss_sss_mdr_nodetect_pct"] == pytest.approx(25.0)
+    assert summary["conditional_bler_pct"] == pytest.approx(100.0 / 3.0)
+    assert summary["overall_bler_pct"] == pytest.approx(50.0)
+    assert summary["mean_nmse_pbch_db"] == pytest.approx(-16.0)
+    assert summary["mean_evm_pct"] == pytest.approx(14.0)
 
 
-class _DummyHybridModel(nn.Module):
-    """Small dummy PyTorch model exercising Conv2d, ConvTranspose2d, Linear, and MHA."""
+@pytest.mark.parametrize("num_rx_ant", [1, 4])
+@pytest.mark.parametrize("domain", ["ofdm", "time"])
+def test_decode_pbch_with_ce_sionna_end_to_end(
+    num_rx_ant: int,
+    domain: str,
+    compute_device: str,
+) -> None:
+    set_global_seed(42)
+    dev = torch.device(compute_device)
+    pci_vals = [12, 13]
+    ssb_vals = [0, 3]
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.conv = nn.Conv2d(2, 8, kernel_size=3, padding=1)
-        self.deconv = nn.ConvTranspose2d(8, 4, kernel_size=1)
-        self.attn = nn.MultiheadAttention(embed_dim=16, num_heads=2, batch_first=True)
-        self.fc = nn.Linear(16, 2)
+    mib = torch.randint(0, 2, (2, 24), device=dev, dtype=torch.int64)
+    sfn = torch.tensor([10, 27], device=dev, dtype=torch.int64)
+    ssb_t = torch.tensor(ssb_vals, device=dev, dtype=torch.int64)
+    pci_t = torch.tensor(pci_vals, device=dev, dtype=torch.int64)
+    payload = bch_payload_generate(mib, sfn=sfn, n_hf=0, ssb_index=ssb_t, l_max=8)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = torch.relu(self.conv(x))
-        h = self.deconv(h)  # (B, 4, H, W)
-        # Reshape spatial tokens to (B, H, 4*W) = (B, 240, 16) for W=4
-        b, c, height, width = h.shape
-        tokens = h.permute(0, 2, 1, 3).reshape(b, height, c * width)
-        attn_out, _ = self.attn(tokens, tokens, tokens, need_weights=False)
-        return self.fc(attn_out)
+    def _tx_fn(batch_size: int, num_bursts: int, pci: torch.Tensor, ssb_index: torch.Tensor, device: torch.device):
+        grids = torch.stack(
+            [
+                generate_ssb_tx_grid_batch(
+                    payload[i : i + 1],
+                    pci=int(pci_vals[i]),
+                    ssb_index=int(ssb_vals[i]),
+                    l_max=8,
+                    n_hf=0,
+                    device=device,
+                )[0]
+                for i in range(batch_size)
+            ],
+            dim=0,
+        )
+        return grids.unsqueeze(1).expand(batch_size, num_bursts, 240, 4).contiguous()
 
-
-def test_profile_model_complexity() -> None:
-    """Verify exact param count, positive MACs, flops == 2 * macs, and non-negative latency."""
-    model = _DummyHybridModel()
-    expected_params = sum(p.numel() for p in model.parameters())
-
-    stats = profile_model_complexity(
-        model=model,
-        input_shape=(1, 2, 240, 4),
-        device="cpu",
-        warmup=1,
-        runs=3,
-    )
-    assert stats["params"] == expected_params
-    assert stats["params"] > 0
-    assert stats["macs"] > 0
-    assert stats["flops"] == 2 * stats["macs"]
-    assert stats["latency_ms"] >= 0.0
-
-
-def test_evaluate_synthetic_with_sionna_and_classical_baselines(tmp_path: Path) -> None:
-    """Evaluate classical baselines + dummy DL callable on Sionna realizations and verify outputs."""
     cfg = ChannelConfig(
-        models=("TDL-A", "TDL-C"),
+        domain=domain,
+        channel_models=("TDL-C",),
+        num_rx_ant=num_rx_ant,
         num_bursts=1,
-        snr_db_range=(15.0, 15.0),
-        delay_spread_ns_range=(30.0, 100.0),
-        doppler_hz_range=(0.0, 10.0),
-        seed=101,
-    )
-    gen = SionnaSSBChannelGenerator(cfg)
-    rng = np.random.default_rng(101)
-    mib = rng.integers(0, 2, size=24, dtype=np.uint8)
-
-    def _make_3gpp_tx(params: RealizationParams) -> np.ndarray:
-        bch_cw = bch_encode(mib=mib, sfn=10, hrf=0, l_max=8, idx_offset=0, pci=params.pci)
-        pbch_syms = pbch_encode(bch_cw, pci=params.pci, v=params.ssb_index % 8)
-        return build_ssb_grid(
-            pci=params.pci, i_bar_ssb=params.ssb_index, pbch_symbols=pbch_syms
-        ).astype(np.complex64)
-
-    samples = gen.generate_batch(num_realizations=3, tx_grid_fn=_make_3gpp_tx)
-
-    estimators = make_classical_estimators(pilot_mode="dmrs_only")
-    # Add a dummy DL callable (wraps LS + slight smoothing) without importing src.models
-    estimators["Dummy DL"] = lambda rx_grid, meta: estimate_ls_interp(
-        rx_grid, int(meta["pci"]), int(meta["ssb_index"]), pilot_mode="dmrs_only"
-    )
-
-    trial_rows, summary_rows = evaluate_synthetic(
-        samples=samples,
-        estimators=estimators,
-        out_dir=tmp_path,
-        list_size=8,
-    )
-
-    assert len(trial_rows) == 3 * len(estimators)
-    assert len(summary_rows) == len(estimators)
-
-    for row in summary_rows:
-        assert math.isfinite(float(row["NMSE_PBCH_dB"]))
-        assert math.isfinite(float(row["NMSE_Full_dB"]))
-        assert 0.0 <= float(row["Conditional_BLER_Pct"]) <= 100.0
-        assert 0.0 <= float(row["Overall_BLER_Pct"]) <= 100.0
-        assert float(row["Overall_BLER_Pct"]) >= float(row["Conditional_BLER_Pct"])
-
-    assert (tmp_path / "eval_synthetic_trials.csv").is_file()
-    assert (tmp_path / "eval_synthetic_summary.csv").is_file()
-    assert (tmp_path / "nmse_vs_snr.png").is_file()
-    assert (tmp_path / "bler_mdr_vs_snr.png").is_file()
-    assert (tmp_path / "nmse_vs_snr.png").stat().st_size > 0
-    assert (tmp_path / "bler_mdr_vs_snr.png").stat().st_size > 0
-
-
-def test_evaluate_nrdump_smoke_readonly(tmp_path: Path) -> None:
-    """Smoke test evaluate_nrdump on 1 NRdump capture, verifying read-only safety & outputs."""
-    pairs = discover_nrdump_files(NRDUMP_ROOT)
-    assert len(pairs) >= 1, f"No NRdump files found under {NRDUMP_ROOT}"
-
-    first_dat, first_json = pairs[0]
-    dat_before = _file_fingerprint(first_dat)
-    json_before = _file_fingerprint(first_json)
-
-    estimators = make_classical_estimators(pilot_mode="dmrs_only", include_oracle=False)
-
-    raw_rows, sweep_rows = evaluate_nrdump(
-        nrdump_root=NRDUMP_ROOT,
-        estimators=estimators,
-        snr_grid_db=[0.0, 10.0],
-        repeats=1,
-        out_dir=tmp_path,
+        snr_db_range=(20.0, 20.0),
+        delay_spread_ns_range=(50.0, 50.0),
+        ue_speed_kmh_range=(3.0, 3.0),
+        pci_range=(12, 12),
+        device=compute_device,
         seed=42,
-        max_captures=1,
+    )
+    batch = generate_channel_batch(cfg, batch_size=2, tx_grid_fn=_tx_fn)
+    rx_ssb = batch.rx[:, 0]
+
+    suite = SionnaSSBEstimatorSuite(device=compute_device)
+    h_est, err_var = suite.estimate_lmmse_practical(rx_ssb, pci=pci_t, ssb_index=ssb_t)
+    res = decode_pbch_with_ce(
+        rx_ssb,
+        h_est,
+        pci=pci_t,
+        ssb_index=ssb_t,
+        noise_var=batch.nv_true,
+        err_var=err_var,
+        estimator_suite=suite,
     )
 
-    # 1 capture * 2 windows * 2 estimators = 4 raw rows
-    assert len(raw_rows) == 2 * len(estimators)
-    for row in raw_rows:
-        assert isinstance(row["crc_ok"], bool)
-        if row["detected"]:
-            assert math.isfinite(float(row["evm_percent"]))
-            assert float(row["evm_percent"]) >= 0.0
+    assert res["crc_ok"].shape == (2,)
+    assert torch.all(res["crc_ok"])
+    assert not torch.any(res["block_error"])
+    assert torch.equal(res["mib"], mib)
+    assert torch.equal(res["sfn_lsb"], sfn & 0xF)
+    assert torch.equal(res["hrf"], torch.zeros(2, device=dev, dtype=torch.int64))
+    assert torch.all(res["evm_percent"] < 25.0)
 
-    # 2 SNR points * 2 estimators = 4 sweep summary rows
-    assert len(sweep_rows) == 2 * len(estimators)
-    for row in sweep_rows:
-        assert 0.0 <= float(row["Overall_BLER_Pct"]) <= 100.0
-        assert 0.0 <= float(row["PSS_SSS_MDR_Strict_Pct"]) <= 100.0
-        cond = float(row["Conditional_BLER_Pct"])
-        if not math.isnan(cond):
-            assert float(row["Overall_BLER_Pct"]) >= cond - 1e-9
 
-    assert (tmp_path / "eval_nrdump_raw.csv").is_file()
-    assert (tmp_path / "eval_nrdump_sweep.csv").is_file()
-    assert (tmp_path / "nrdump_bler_vs_snr.png").is_file()
-    assert (tmp_path / "nrdump_bler_vs_snr.png").stat().st_size > 0
+def test_evaluate_synthetic_baselines_smoke(tmp_path: Path, compute_device: str) -> None:
+    cfg = ChannelConfig(
+        domain="ofdm",
+        channel_models=("TDL-A", "TDL-C"),
+        num_rx_ant=1,
+        num_bursts=1,
+        snr_db_range=(10.0, 15.0),
+        delay_spread_ns_range=(50.0, 100.0),
+        ue_speed_kmh_range=(0.0, 10.0),
+        device=compute_device,
+        seed=42,
+    )
+    summary = evaluate_synthetic_baselines(
+        cfg,
+        num_realizations=4,
+        batch_size=2,
+        pilot_mode="dmrs_only",
+        split="test",
+        output_dir=tmp_path,
+        device=compute_device,
+        seed=42,
+    )
+    assert summary["num_realizations"] == 4
+    assert set(summary["overall"].keys()) == {"ls", "lmmse_practical", "lmmse_oracle"}
+    assert Path(summary["artifacts"]["csv"]).is_file()
+    assert Path(summary["artifacts"]["json"]).is_file()
+    assert Path(summary["artifacts"]["figure"]).is_file()
 
-    # Strictly read-only verification: NRdump files are 100% untouched
-    assert _file_fingerprint(first_dat) == dat_before
-    assert _file_fingerprint(first_json) == json_before
+
+def test_evaluate_nrdump_baselines_smoke(tmp_path: Path, compute_device: str) -> None:
+    summary = evaluate_nrdump_baselines(
+        nrdump_root=Path("NRdump"),
+        pilot_mode="dmrs_only",
+        snr_offsets_db=[None, 10.0],
+        output_dir=tmp_path,
+        device=compute_device,
+        seed=42,
+        max_files=1,
+    )
+    assert summary["num_files"] == 1
+    assert summary["num_windows"] == 2
+    assert set(summary["overall"].keys()) == {"ls", "lmmse_practical"}
+    assert summary["by_snr"]["lmmse_practical"]["raw"]["n_trials"] == 2
+    assert summary["by_snr"]["lmmse_practical"]["10"]["n_trials"] == 2
+    assert Path(summary["artifacts"]["csv"]).is_file()
+    assert Path(summary["artifacts"]["json"]).is_file()
+    assert Path(summary["artifacts"]["figure"]).is_file()
+
+
+def test_cli_entrypoints_help_and_smoke(tmp_path: Path, compute_device: str) -> None:
+    py = sys.executable
+    for script in (
+        "scripts/generate_data.py",
+        "scripts/evaluate_baselines.py",
+        "scripts/evaluate_nrdump.py",
+    ):
+        proc = subprocess.run([py, script, "--help"], capture_output=True, text=True, check=False)
+        assert proc.returncode == 0, proc.stderr
+
+    # Smoke run generate_data.py -> .pt cache
+    pt_out = tmp_path / "smoke.pt"
+    proc_gen = subprocess.run(
+        [
+            py,
+            "scripts/generate_data.py",
+            "--config",
+            "configs/phy_3p5g_1t1r.json",
+            "--domain",
+            "ofdm",
+            "--num-realizations",
+            "6",
+            "--batch-size",
+            "3",
+            "--output",
+            str(pt_out),
+            "--device",
+            compute_device,
+            "--seed",
+            "42",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_gen.returncode == 0, proc_gen.stderr
+    assert pt_out.is_file()
+
+    # Smoke run evaluate_baselines.py
+    rep_dir = tmp_path / "reports"
+    proc_eval = subprocess.run(
+        [
+            py,
+            "scripts/evaluate_baselines.py",
+            "--config",
+            "configs/phy_3p5g_1t1r.json",
+            "--num-realizations",
+            "4",
+            "--batch-size",
+            "2",
+            "--output-dir",
+            str(rep_dir),
+            "--device",
+            compute_device,
+            "--seed",
+            "42",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_eval.returncode == 0, proc_eval.stderr
+    summary_json = json.loads((rep_dir / "synthetic_baselines_summary.json").read_text(encoding="utf-8"))
+    assert summary_json["num_realizations"] == 4

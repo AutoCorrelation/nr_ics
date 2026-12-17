@@ -1,587 +1,571 @@
-"""HDF5 dataset builder and PyTorch Dataset reader with zero Data Leakage.
-
-Implements deterministic ``realization_id``-grouped Train/Val/Test splitting
-(default 80/10/10) with explicit disjointness assertions across all split pairs,
-HDF5 persistence, and a PyTorch ``Dataset`` supporting both ``single_ssb``
-(``[240, 4]``) and ``multi_burst`` (``[K, 240, 4]``) modes from the exact same
-realizations.
-"""
+"""On-the-fly GPU streaming and cached (.pt / .h5) datasets with zero-leakage splitting."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 
 import h5py
 import numpy as np
 import torch
-from torch.utils.data import Dataset
 
 from src.data.channel import (
     ChannelConfig,
-    RealizationParams,
-    RealizationSample,
+    SSBChannelBatch,
     SionnaSSBChannelGenerator,
 )
+from src.utils.device import resolve_device
+from src.utils.seed import DEFAULT_SEED
 
-VALID_SPLITS: Tuple[str, ...] = ("train", "val", "test")
-VALID_MODES: Tuple[str, ...] = ("single_ssb", "multi_burst")
-
-REQUIRED_HDF5_DATASETS: Tuple[str, ...] = (
-    "rx",
-    "h_true",
-    "pci",
-    "ssb_index",
-    "snr_db",
-    "nv_true",
-    "delay_spread_ns",
-    "doppler_hz",
-    "channel_model",
-    "realization_id",
-    "split",
-)
+VALID_SPLITS = ("train", "val", "test")
+SPLIT_OFFSETS: Dict[str, int] = {
+    "train": 0,
+    "val": 1_000_000_000,
+    "test": 2_000_000_000,
+}
+SPLIT_SEED_OFFSETS: Dict[str, int] = {
+    "train": 0,
+    "val": 100_000,
+    "test": 200_000,
+}
 
 
-def _decode_str(value: Any) -> str:
-    """Decode HDF5 string/bytes scalars cleanly into Python ``str``."""
-    if isinstance(value, (bytes, np.bytes_)):
-        return value.decode("utf-8")
-    return str(value)
-
-
-def verify_no_data_leakage(
-    realization_ids: Sequence[int] | np.ndarray,
-    splits: Sequence[str] | np.ndarray,
-) -> None:
-    """Assert strictly zero overlap of ``realization_id`` across Train/Val/Test splits."""
-    ids_arr = np.asarray(realization_ids, dtype=np.int64)
-    splits_arr = np.asarray([_decode_str(s) for s in splits], dtype=object)
-
-    if ids_arr.shape[0] != splits_arr.shape[0]:
-        raise ValueError(
-            f"Length mismatch: realization_ids ({ids_arr.shape[0]}) != splits ({splits_arr.shape[0]})"
-        )
-
-    unknown = set(splits_arr.tolist()) - set(VALID_SPLITS)
-    if unknown:
-        raise ValueError(f"Unknown split labels: {unknown}. Expected subset of {VALID_SPLITS}.")
-
-    train_ids = set(ids_arr[splits_arr == "train"].tolist())
-    val_ids = set(ids_arr[splits_arr == "val"].tolist())
-    test_ids = set(ids_arr[splits_arr == "test"].tolist())
-
-    assert train_ids & val_ids == set(), (
-        f"Data leakage detected between train and val splits: {sorted(train_ids & val_ids)[:10]}"
-    )
-    assert train_ids & test_ids == set(), (
-        f"Data leakage detected between train and test splits: {sorted(train_ids & test_ids)[:10]}"
-    )
-    assert val_ids & test_ids == set(), (
-        f"Data leakage detected between val and test splits: {sorted(val_ids & test_ids)[:10]}"
-    )
+def _to_int_list(ids: Union[torch.Tensor, np.ndarray, Sequence[int]]) -> List[int]:
+    if isinstance(ids, torch.Tensor):
+        return [int(x) for x in ids.detach().cpu().tolist()]
+    if isinstance(ids, np.ndarray):
+        return [int(x) for x in ids.tolist()]
+    return [int(x) for x in ids]
 
 
 def split_realization_ids(
-    realization_ids: Sequence[int] | np.ndarray,
-    train_ratio: float = 0.8,
-    val_ratio: float = 0.1,
-    test_ratio: float = 0.1,
-    seed: int = 42,
-) -> Dict[str, np.ndarray]:
-    """Deterministically partition unique ``realization_id`` values into Train/Val/Test.
+    ids: Union[torch.Tensor, np.ndarray, Sequence[int]],
+    *,
+    train_ratio: float = 0.7,
+    val_ratio: float = 0.15,
+    test_ratio: float = 0.15,
+    seed: int = DEFAULT_SEED,
+) -> Dict[str, List[int]]:
+    """Deterministically split unique realization/group IDs into disjoint train/val/test sets."""
+    total = train_ratio + val_ratio + test_ratio
+    if total <= 0.0:
+        raise ValueError("Split ratios must sum to a positive value.")
+    tr_r = train_ratio / total
+    va_r = val_ratio / total
 
-    Groups by unique ``realization_id`` so all records sharing a channel realization
-    always belong to the exact same split.
-    """
-    if train_ratio < 0.0 or val_ratio < 0.0 or test_ratio < 0.0:
-        raise ValueError(
-            f"Split ratios must be non-negative, got ({train_ratio}, {val_ratio}, {test_ratio})"
-        )
-    total_ratio = train_ratio + val_ratio + test_ratio
-    if not np.isclose(total_ratio, 1.0, atol=1e-6):
-        raise ValueError(f"Split ratios must sum to 1.0, got {total_ratio}")
-
-    unique_ids = np.unique(np.asarray(realization_ids, dtype=np.int64))
-    n_unique = int(unique_ids.shape[0])
-
+    unique_ids = sorted(set(_to_int_list(ids)))
     rng = np.random.default_rng(int(seed))
-    shuffled = unique_ids.copy()
-    rng.shuffle(shuffled)
+    perm = rng.permutation(len(unique_ids))
+    shuffled = [unique_ids[i] for i in perm]
 
-    n_train = int(round(n_unique * train_ratio))
-    n_val = int(round(n_unique * val_ratio))
-    # Clamp so counts never exceed n_unique
-    if n_train + n_val > n_unique:
-        n_val = max(0, n_unique - n_train)
-    n_test = n_unique - n_train - n_val
-
-    train_ids = np.sort(shuffled[:n_train])
-    val_ids = np.sort(shuffled[n_train : n_train + n_val])
-    test_ids = np.sort(shuffled[n_train + n_val :])
-
-    assert len(train_ids) + len(val_ids) + len(test_ids) == n_unique
-    assert set(train_ids.tolist()) & set(val_ids.tolist()) == set()
-    assert set(train_ids.tolist()) & set(test_ids.tolist()) == set()
-    assert set(val_ids.tolist()) & set(test_ids.tolist()) == set()
+    n = len(shuffled)
+    n_train = int(round(n * tr_r))
+    n_val = int(round(n * va_r))
+    if n >= 3:
+        n_train = max(1, min(n - 2, n_train))
+        n_val = max(1, min(n - n_train - 1, n_val))
 
     return {
-        "train": train_ids,
-        "val": val_ids,
-        "test": test_ids,
+        "train": sorted(shuffled[:n_train]),
+        "val": sorted(shuffled[n_train : n_train + n_val]),
+        "test": sorted(shuffled[n_train + n_val :]),
     }
 
 
 def assign_splits(
-    realization_ids: Sequence[int] | np.ndarray,
-    train_ratio: float = 0.8,
-    val_ratio: float = 0.1,
-    test_ratio: float = 0.1,
-    seed: int = 42,
-) -> np.ndarray:
-    """Assign ``'train'``/``'val'``/``'test'`` labels grouped strictly by ``realization_id``."""
-    ids_arr = np.asarray(realization_ids, dtype=np.int64)
-    groups = split_realization_ids(
-        ids_arr,
+    ids: Union[torch.Tensor, np.ndarray, Sequence[int]],
+    *,
+    train_ratio: float = 0.7,
+    val_ratio: float = 0.15,
+    test_ratio: float = 0.15,
+    seed: int = DEFAULT_SEED,
+) -> List[str]:
+    """Assign each sample ID (preserving identical IDs in the same split) to train/val/test."""
+    id_list = _to_int_list(ids)
+    splits = split_realization_ids(
+        id_list,
         train_ratio=train_ratio,
         val_ratio=val_ratio,
         test_ratio=test_ratio,
         seed=seed,
     )
-
-    id_to_split: Dict[int, str] = {}
-    for split_name, split_ids in groups.items():
-        for rid in split_ids.tolist():
-            id_to_split[rid] = split_name
-
-    splits = np.asarray([id_to_split[int(rid)] for rid in ids_arr], dtype=object)
-    verify_no_data_leakage(ids_arr, splits)
-    return splits
+    lookup: Dict[int, str] = {}
+    for split_name, s_ids in splits.items():
+        for sid in s_ids:
+            lookup[sid] = split_name
+    return [lookup[sid] for sid in id_list]
 
 
 def assign_stratified_splits(
-    realization_ids: Sequence[int] | np.ndarray,
-    strata_labels: Sequence[str] | np.ndarray,
-    train_ratio: float = 0.8,
-    val_ratio: float = 0.1,
-    test_ratio: float = 0.1,
-    seed: int = 42,
-) -> np.ndarray:
-    """Assign stratified ``'train'``/``'val'``/``'test'`` labels grouped by ``realization_id``."""
-    ids_arr = np.asarray(realization_ids, dtype=np.int64)
-    labels_arr = np.asarray([_decode_str(s) for s in strata_labels], dtype=object)
-    if ids_arr.shape[0] != labels_arr.shape[0]:
-        raise ValueError(
-            f"Length mismatch: realization_ids ({ids_arr.shape[0]}) != strata_labels ({labels_arr.shape[0]})"
+    ids: Union[torch.Tensor, np.ndarray, Sequence[Any]],
+    labels: Sequence[Any],
+    *,
+    train_ratio: float = 0.7,
+    val_ratio: float = 0.15,
+    test_ratio: float = 0.15,
+    seed: int = DEFAULT_SEED,
+) -> List[str]:
+    """Stratified group-aware split keeping identical ``ids`` in the same split."""
+    if len(ids) != len(labels):
+        raise ValueError("ids and labels must have the same length.")
+    id_list = list(ids.detach().cpu().tolist() if isinstance(ids, torch.Tensor) else ids)
+
+    # Map each unique group ID to its first label for stratification
+    group_to_label: Dict[Any, Any] = {}
+    for gid, lbl in zip(id_list, labels):
+        if gid not in group_to_label:
+            group_to_label[gid] = lbl
+
+    label_to_groups: Dict[Any, List[Any]] = {}
+    for gid, lbl in group_to_label.items():
+        label_to_groups.setdefault(lbl, []).append(gid)
+
+    rng = np.random.default_rng(int(seed))
+    total = train_ratio + val_ratio + test_ratio
+    if total <= 0.0:
+        raise ValueError("Split ratios must sum to a positive value.")
+    tr_r = train_ratio / total
+    va_r = val_ratio / total
+
+    group_to_split: Dict[Any, str] = {}
+    for lbl in sorted(label_to_groups.keys(), key=str):
+        groups = sorted(label_to_groups[lbl], key=str)
+        perm = rng.permutation(len(groups))
+        shuffled = [groups[i] for i in perm]
+        n = len(shuffled)
+        n_train = int(round(n * tr_r))
+        n_val = int(round(n * va_r))
+        if n >= 3:
+            n_train = max(1, min(n - 2, n_train))
+            n_val = max(1, min(n - n_train - 1, n_val))
+        for g in shuffled[:n_train]:
+            group_to_split[g] = "train"
+        for g in shuffled[n_train : n_train + n_val]:
+            group_to_split[g] = "val"
+        for g in shuffled[n_train + n_val :]:
+            group_to_split[g] = "test"
+
+    return [group_to_split[gid] for gid in id_list]
+
+
+def verify_no_data_leakage(
+    train_ids: Union[torch.Tensor, np.ndarray, Sequence[Any]],
+    val_ids: Union[torch.Tensor, np.ndarray, Sequence[Any]],
+    test_ids: Union[torch.Tensor, np.ndarray, Sequence[Any]],
+    *,
+    train_groups: Optional[Sequence[Any]] = None,
+    val_groups: Optional[Sequence[Any]] = None,
+    test_groups: Optional[Sequence[Any]] = None,
+) -> bool:
+    """Verify zero overlap across train/val/test for both realization IDs and frame groups."""
+    def _to_set(seq: Union[torch.Tensor, np.ndarray, Sequence[Any]]) -> set:
+        if isinstance(seq, torch.Tensor):
+            return set(seq.detach().cpu().tolist())
+        if isinstance(seq, np.ndarray):
+            return set(seq.tolist())
+        return set(seq)
+
+    tr_s = _to_set(train_ids)
+    va_s = _to_set(val_ids)
+    te_s = _to_set(test_ids)
+
+    if tr_s & va_s:
+        raise ValueError(f"Data leakage between train and val realization_id: {sorted(tr_s & va_s)[:5]}")
+    if tr_s & te_s:
+        raise ValueError(f"Data leakage between train and test realization_id: {sorted(tr_s & te_s)[:5]}")
+    if va_s & te_s:
+        raise ValueError(f"Data leakage between val and test realization_id: {sorted(va_s & te_s)[:5]}")
+
+    tg = _to_set(train_groups) if train_groups is not None else set()
+    vg = _to_set(val_groups) if val_groups is not None else set()
+    eg = _to_set(test_groups) if test_groups is not None else set()
+    if tg & vg:
+        raise ValueError(f"Data leakage between train and val frame_group_id: {sorted(tg & vg)[:5]}")
+    if tg & eg:
+        raise ValueError(f"Data leakage between train and test frame_group_id: {sorted(tg & eg)[:5]}")
+    if vg & eg:
+        raise ValueError(f"Data leakage between val and test frame_group_id: {sorted(vg & eg)[:5]}")
+
+    return True
+
+
+class SionnaStreamingDataset:
+    """Deterministic split-isolated on-the-fly GPU streaming dataset."""
+
+    def __init__(
+        self,
+        config: Union[ChannelConfig, Mapping[str, Any]],
+        *,
+        split: str = "train",
+        batch_size: int = 16,
+        num_batches: Optional[int] = None,
+        mode: Optional[str] = None,
+        seed: Optional[int] = None,
+        tx_grid_fn: Optional[Callable[[int, int, torch.Tensor, torch.Tensor, torch.device], torch.Tensor]] = None,
+    ) -> None:
+        if split not in VALID_SPLITS:
+            raise ValueError(f"Invalid split {split!r}; expected one of {VALID_SPLITS}.")
+        cfg = config if isinstance(config, ChannelConfig) else ChannelConfig.from_dict(config)
+
+        if mode is not None:
+            if mode == "single_ssb" and cfg.num_bursts != 1:
+                cfg_dict = cfg.to_dict()
+                cfg_dict["num_bursts"] = 1
+                cfg = ChannelConfig.from_dict(cfg_dict)
+            elif mode == "multi_burst" and cfg.num_bursts < 2:
+                cfg_dict = cfg.to_dict()
+                cfg_dict["num_bursts"] = 2
+                cfg = ChannelConfig.from_dict(cfg_dict)
+
+        self.config = cfg
+        self.split = split
+        self.batch_size = int(batch_size)
+        self.num_batches = num_batches
+        self.mode = "single_ssb" if cfg.num_bursts == 1 else "multi_burst"
+        self.base_seed = int(cfg.seed if seed is None else seed)
+        self.tx_grid_fn = tx_grid_fn
+        self.generator = SionnaSSBChannelGenerator(cfg)
+        self._split_offset = SPLIT_OFFSETS[split]
+        self._split_seed_offset = SPLIT_SEED_OFFSETS[split]
+        self._cursor = 0
+
+    @property
+    def device(self) -> torch.device:
+        return self.generator.device
+
+    def reset(self) -> None:
+        self._cursor = 0
+
+    def next_batch(self) -> SSBChannelBatch:
+        idx = self._cursor
+        self._cursor += 1
+        start_rid = self._split_offset + idx * self.batch_size
+        batch_seed = self.base_seed + self._split_seed_offset + idx
+        return self.generator.generate_batch(
+            self.batch_size,
+            start_realization_id=start_rid,
+            seed=batch_seed,
+            tx_grid_fn=self.tx_grid_fn,
         )
 
-    id_to_label: Dict[int, str] = {}
-    label_to_ids: Dict[str, List[int]] = {}
-    for rid_raw, label_raw in zip(ids_arr.tolist(), labels_arr.tolist()):
-        rid = int(rid_raw)
-        label = str(label_raw)
-        prev = id_to_label.get(rid)
-        if prev is not None and prev != label:
-            raise ValueError(
-                f"realization_id {rid} has conflicting strata labels: {prev!r} vs {label!r}"
-            )
-        if prev is None:
-            id_to_label[rid] = label
-            label_to_ids.setdefault(label, []).append(rid)
+    def __len__(self) -> int:
+        if self.num_batches is None:
+            raise TypeError("Infinite SionnaStreamingDataset has no fixed length.")
+        return int(self.num_batches)
 
-    id_to_split: Dict[int, str] = {}
-    for stratum_idx, label in enumerate(sorted(label_to_ids.keys())):
-        stratum_ids = np.asarray(label_to_ids[label], dtype=np.int64)
-        groups = split_realization_ids(
-            stratum_ids,
-            train_ratio=train_ratio,
-            val_ratio=val_ratio,
-            test_ratio=test_ratio,
-            seed=int(seed) + stratum_idx * 1009,
-        )
-        for split_name, split_ids in groups.items():
-            for rid in split_ids.tolist():
-                id_to_split[int(rid)] = split_name
-
-    splits = np.asarray([id_to_split[int(rid)] for rid in ids_arr], dtype=object)
-    verify_no_data_leakage(ids_arr, splits)
-    return splits
+    def __iter__(self) -> Iterator[SSBChannelBatch]:
+        self._cursor = 0
+        if self.num_batches is None:
+            while True:
+                yield self.next_batch()
+        else:
+            for _ in range(self.num_batches):
+                yield self.next_batch()
 
 
-def write_dataset_hdf5(
-    output_path: Union[str, Path],
-    samples: Sequence[RealizationSample],
-    train_ratio: float = 0.8,
-    val_ratio: float = 0.1,
-    test_ratio: float = 0.1,
-    split_seed: int = 42,
-    metadata: Optional[Mapping[str, Any]] = None,
-    stratify_by_model: bool = False,
-    include_residual_rf_meta: bool = False,
-    rf_impairments_baked: bool = False,
+def _concat_batches(batches: Sequence[SSBChannelBatch]) -> SSBChannelBatch:
+    if len(batches) == 1:
+        return batches[0]
+    models: List[str] = []
+    for b in batches:
+        models.extend(b.channel_model)
+    return SSBChannelBatch(
+        rx=torch.cat([b.rx for b in batches], dim=0),
+        h_true=torch.cat([b.h_true for b in batches], dim=0),
+        tx_grid=torch.cat([b.tx_grid for b in batches], dim=0),
+        nv_true=torch.cat([b.nv_true for b in batches], dim=0),
+        pci=torch.cat([b.pci for b in batches], dim=0),
+        ssb_index=torch.cat([b.ssb_index for b in batches], dim=0),
+        realization_id=torch.cat([b.realization_id for b in batches], dim=0),
+        snr_db=torch.cat([b.snr_db for b in batches], dim=0),
+        delay_spread_ns=torch.cat([b.delay_spread_ns for b in batches], dim=0),
+        doppler_hz=torch.cat([b.doppler_hz for b in batches], dim=0),
+        ue_speed_mps=torch.cat([b.ue_speed_mps for b in batches], dim=0),
+        cfo_hz=torch.cat([b.cfo_hz for b in batches], dim=0),
+        sto_samples=torch.cat([b.sto_samples for b in batches], dim=0),
+        channel_model=tuple(models),
+        meta=dict(batches[0].meta),
+    )
+
+
+def export_dataset_cache(
+    path: Union[str, Path],
+    batch_or_batches: Union[SSBChannelBatch, Sequence[SSBChannelBatch]],
+    *,
+    split_ratios: Tuple[float, float, float] = (0.7, 0.15, 0.15),
+    seed: int = DEFAULT_SEED,
+    group_ids: Optional[Sequence[Any]] = None,
+    stratify_by_model: bool = True,
 ) -> Path:
-    """Write generated ``RealizationSample`` records to an HDF5 file with grouped splits."""
-    if not samples:
-        raise ValueError("Cannot write an empty sample list to HDF5.")
-
-    out_path = Path(output_path)
+    """Persist one or more ``SSBChannelBatch`` objects to ``.pt`` or ``.h5`` with zero-leakage splits."""
+    out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    rx_arr = np.stack([s.rx for s in samples], axis=0).astype(np.complex64, copy=False)
-    h_true_arr = np.stack([s.h_true for s in samples], axis=0).astype(
-        np.complex64, copy=False
-    )
-    if rx_arr.ndim != 4 or h_true_arr.shape != rx_arr.shape:
-        raise ValueError(
-            f"Expected rx and h_true of shape [N, K, 240, 4], got rx={rx_arr.shape}, h_true={h_true_arr.shape}"
-        )
+    if isinstance(batch_or_batches, SSBChannelBatch):
+        merged = batch_or_batches
+    else:
+        merged = _concat_batches(list(batch_or_batches))
 
-    pci_arr = np.asarray([s.params.pci for s in samples], dtype=np.int32)
-    ssb_index_arr = np.asarray([s.params.ssb_index for s in samples], dtype=np.int32)
-    snr_db_arr = np.asarray([s.params.snr_db for s in samples], dtype=np.float32)
-    nv_true_arr = np.asarray([s.nv_true for s in samples], dtype=np.float32)
-    delay_spread_ns_arr = np.asarray(
-        [s.params.delay_spread_ns for s in samples], dtype=np.float32
-    )
-    doppler_hz_arr = np.asarray(
-        [s.params.doppler_hz for s in samples], dtype=np.float32
-    )
-    channel_model_list = [str(s.params.channel_model) for s in samples]
-    realization_id_arr = np.asarray(
-        [s.params.realization_id for s in samples], dtype=np.int64
-    )
+    n = merged.batch_size
+    ids_for_split: Sequence[Any]
+    if group_ids is not None:
+        if len(group_ids) != n:
+            raise ValueError("group_ids length must match total batch size.")
+        ids_for_split = list(group_ids)
+    else:
+        ids_for_split = merged.realization_id.detach().cpu().tolist()
 
     if stratify_by_model:
-        splits_arr = assign_stratified_splits(
-            realization_id_arr,
-            channel_model_list,
-            train_ratio=train_ratio,
-            val_ratio=val_ratio,
-            test_ratio=test_ratio,
-            seed=split_seed,
+        split_labels = assign_stratified_splits(
+            ids_for_split,
+            merged.channel_model,
+            train_ratio=split_ratios[0],
+            val_ratio=split_ratios[1],
+            test_ratio=split_ratios[2],
+            seed=seed,
         )
     else:
-        splits_arr = assign_splits(
-            realization_id_arr,
-            train_ratio=train_ratio,
-            val_ratio=val_ratio,
-            test_ratio=test_ratio,
-            seed=split_seed,
+        split_labels = assign_splits(
+            ids_for_split,
+            train_ratio=split_ratios[0],
+            val_ratio=split_ratios[1],
+            test_ratio=split_ratios[2],
+            seed=seed,
         )
-    verify_no_data_leakage(realization_id_arr, splits_arr)
 
-    str_dtype = h5py.string_dtype(encoding="utf-8")
+    mode = "single_ssb" if merged.num_bursts == 1 else "multi_burst"
+    suffix = out_path.suffix.lower()
 
-    with h5py.File(out_path, "w") as h5f:
-        h5f.create_dataset("rx", data=rx_arr, dtype=np.complex64)
-        h5f.create_dataset("h_true", data=h_true_arr, dtype=np.complex64)
-        h5f.create_dataset("pci", data=pci_arr, dtype=np.int32)
-        h5f.create_dataset("ssb_index", data=ssb_index_arr, dtype=np.int32)
-        h5f.create_dataset("snr_db", data=snr_db_arr, dtype=np.float32)
-        h5f.create_dataset("nv_true", data=nv_true_arr, dtype=np.float32)
-        h5f.create_dataset(
-            "delay_spread_ns", data=delay_spread_ns_arr, dtype=np.float32
-        )
-        h5f.create_dataset("doppler_hz", data=doppler_hz_arr, dtype=np.float32)
-        h5f.create_dataset("channel_model", data=channel_model_list, dtype=str_dtype)
-        h5f.create_dataset(
-            "realization_id", data=realization_id_arr, dtype=np.int64
-        )
-        h5f.create_dataset(
-            "split", data=[str(s) for s in splits_arr.tolist()], dtype=str_dtype
-        )
-        if include_residual_rf_meta:
-            cfo_hz_arr = np.asarray(
-                [s.params.cfo_hz for s in samples], dtype=np.float32
-            )
-            sto_samples_arr = np.asarray(
-                [s.params.sto_samples for s in samples], dtype=np.float32
-            )
-            h5f.create_dataset("cfo_hz", data=cfo_hz_arr, dtype=np.float32)
-            h5f.create_dataset("sto_samples", data=sto_samples_arr, dtype=np.float32)
-
-        h5f.attrs["num_samples"] = int(rx_arr.shape[0])
-        h5f.attrs["num_bursts"] = int(rx_arr.shape[1])
-        h5f.attrs["num_ssb_subcarriers"] = int(rx_arr.shape[2])
-        h5f.attrs["num_ssb_symbols"] = int(rx_arr.shape[3])
-        h5f.attrs["train_ratio"] = float(train_ratio)
-        h5f.attrs["val_ratio"] = float(val_ratio)
-        h5f.attrs["test_ratio"] = float(test_ratio)
-        h5f.attrs["split_seed"] = int(split_seed)
-        h5f.attrs["stratified_by_model"] = bool(stratify_by_model)
-        h5f.attrs["rf_impairments_baked"] = bool(rf_impairments_baked)
-        if metadata is not None:
-            for key, val in metadata.items():
-                if isinstance(val, (str, int, float, bool, np.number)):
-                    h5f.attrs[str(key)] = val
+    if suffix == ".pt":
+        payload: Dict[str, Any] = {
+            "rx": merged.rx.detach().cpu(),
+            "h_true": merged.h_true.detach().cpu(),
+            "tx_grid": merged.tx_grid.detach().cpu(),
+            "nv_true": merged.nv_true.detach().cpu(),
+            "pci": merged.pci.detach().cpu(),
+            "ssb_index": merged.ssb_index.detach().cpu(),
+            "realization_id": merged.realization_id.detach().cpu(),
+            "snr_db": merged.snr_db.detach().cpu(),
+            "delay_spread_ns": merged.delay_spread_ns.detach().cpu(),
+            "doppler_hz": merged.doppler_hz.detach().cpu(),
+            "ue_speed_mps": merged.ue_speed_mps.detach().cpu(),
+            "cfo_hz": merged.cfo_hz.detach().cpu(),
+            "sto_samples": merged.sto_samples.detach().cpu(),
+            "channel_model": list(merged.channel_model),
+            "split": split_labels,
+            "frame_group_id": [str(g) for g in ids_for_split],
+            "mode": mode,
+            "meta": dict(merged.meta),
+        }
+        torch.save(payload, out_path)
+    elif suffix in (".h5", ".hdf5"):
+        with h5py.File(out_path, "w") as f:
+            f.attrs["mode"] = mode
+            f.attrs["seed"] = int(seed)
+            for key in (
+                "rx",
+                "h_true",
+                "tx_grid",
+                "nv_true",
+                "pci",
+                "ssb_index",
+                "realization_id",
+                "snr_db",
+                "delay_spread_ns",
+                "doppler_hz",
+                "ue_speed_mps",
+                "cfo_hz",
+                "sto_samples",
+            ):
+                arr = getattr(merged, key).detach().cpu().numpy()
+                f.create_dataset(key, data=arr)
+            str_dt = h5py.string_dtype(encoding="utf-8")
+            f.create_dataset("channel_model", data=np.array(list(merged.channel_model), dtype=object), dtype=str_dt)
+            f.create_dataset("split", data=np.array(split_labels, dtype=object), dtype=str_dt)
+            f.create_dataset("frame_group_id", data=np.array([str(g) for g in ids_for_split], dtype=object), dtype=str_dt)
+    else:
+        raise ValueError(f"Unsupported cache extension {suffix!r}; expected '.pt' or '.h5'.")
 
     return out_path
 
 
-def build_dataset_hdf5(
-    config: ChannelConfig,
-    output_path: Union[str, Path],
-    num_realizations: int,
-    train_ratio: float = 0.8,
-    val_ratio: float = 0.1,
-    test_ratio: float = 0.1,
-    split_seed: int = 42,
-    tx_grid_fn: Optional[Callable[[RealizationParams], np.ndarray]] = None,
-    batch_size: int = 256,
-) -> Path:
-    """Generate ``num_realizations`` channels using ``config`` and save to HDF5."""
-    generator = SionnaSSBChannelGenerator(config=config)
-    samples = generator.generate_batch(
-        num_realizations=num_realizations,
-        start_id=0,
-        tx_grid_fn=tx_grid_fn,
-        batch_size=batch_size,
-    )
-    metadata = {
-        "t_ssb_ms": float(config.t_ssb_ms),
-        "rf_impairments": bool(config.rf_impairments),
-        "carrier_frequency_hz": float(config.carrier_frequency_hz),
-        "subcarrier_spacing_hz": float(config.subcarrier_spacing_hz),
-        "seed": int(config.seed),
-    }
-    return write_dataset_hdf5(
-        output_path=output_path,
-        samples=samples,
-        train_ratio=train_ratio,
-        val_ratio=val_ratio,
-        test_ratio=test_ratio,
-        split_seed=split_seed,
-        metadata=metadata,
-    )
-
-
-class SSBChannelDataset(Dataset):
-    """PyTorch ``Dataset`` reader for multi-burst SSB HDF5 datasets.
-
-    Supports:
-    - ``mode="single_ssb"``: returns ``rx`` and ``h_true`` of shape ``[240, 4]``
-      sliced at ``burst_index``.
-    - ``mode="multi_burst"``: returns ``rx`` and ``h_true`` of shape ``[K, 240, 4]``.
-    """
+class SSBCachedDataset:
+    """Cached ``.pt`` or ``.h5`` SSB dataset with split filtering and GPU placement."""
 
     def __init__(
         self,
-        hdf5_path: Union[str, Path],
-        split: Optional[str] = None,
-        mode: str = "multi_burst",
-        burst_index: int = 0,
-        load_in_memory: bool = False,
-        apply_rf_impairment: bool = False,
-        scs_hz: float = 30e3,
-        n_fft: int = 1024,
+        path: Union[str, Path],
+        *,
+        split: str = "train",
+        mode: Optional[str] = None,
+        device: str = "auto",
     ) -> None:
-        super().__init__()
-        if split is not None and split not in VALID_SPLITS:
-            raise ValueError(f"split must be None or one of {VALID_SPLITS}, got {split!r}")
-        if mode not in VALID_MODES:
-            raise ValueError(f"mode must be one of {VALID_MODES}, got {mode!r}")
-
-        self.hdf5_path = Path(hdf5_path)
+        if split not in (*VALID_SPLITS, "all"):
+            raise ValueError(f"Invalid split {split!r}; expected 'train', 'val', 'test', or 'all'.")
+        self.path = Path(path)
         self.split = split
-        self.mode = mode
-        self.burst_index = int(burst_index)
-        self.load_in_memory = bool(load_in_memory)
-        self.apply_rf_impairment = bool(apply_rf_impairment)
-        self.scs_hz = float(scs_hz)
-        self.n_fft = int(n_fft)
-        self._h5f: Optional[h5py.File] = None
-        self._cache: Optional[Dict[str, np.ndarray]] = None
+        self.device = torch.device(resolve_device(device))
 
-        with h5py.File(self.hdf5_path, "r") as h5f:
-            missing = [k for k in REQUIRED_HDF5_DATASETS if k not in h5f]
-            if missing:
-                raise KeyError(
-                    f"HDF5 file {self.hdf5_path} is missing required datasets: {missing}"
+        suffix = self.path.suffix.lower()
+        if suffix == ".pt":
+            data = torch.load(self.path, map_location="cpu", weights_only=False)
+            splits = list(data["split"])
+            models = list(data["channel_model"])
+            groups = list(data.get("frame_group_id", data["realization_id"].tolist()))
+            cached_mode = str(data.get("mode", "single_ssb"))
+            tensors = {
+                k: data[k]
+                for k in (
+                    "rx",
+                    "h_true",
+                    "tx_grid",
+                    "nv_true",
+                    "pci",
+                    "ssb_index",
+                    "realization_id",
+                    "snr_db",
+                    "delay_spread_ns",
+                    "doppler_hz",
+                    "ue_speed_mps",
+                    "cfo_hz",
+                    "sto_samples",
                 )
-
-            self._has_residual_rf_meta = "cfo_hz" in h5f and "sto_samples" in h5f
-            self.rf_impairments_baked = bool(h5f.attrs.get("rf_impairments_baked", False))
-            if self.apply_rf_impairment:
-                if not self._has_residual_rf_meta:
-                    raise KeyError(
-                        "apply_rf_impairment=True requires 'cfo_hz' and 'sto_samples' datasets in HDF5."
+            }
+        elif suffix in (".h5", ".hdf5"):
+            with h5py.File(self.path, "r") as f:
+                cached_mode = str(f.attrs.get("mode", "single_ssb"))
+                splits = [s.decode("utf-8") if isinstance(s, bytes) else str(s) for s in f["split"][:]]
+                models = [m.decode("utf-8") if isinstance(m, bytes) else str(m) for m in f["channel_model"][:]]
+                if "frame_group_id" in f:
+                    groups = [g.decode("utf-8") if isinstance(g, bytes) else str(g) for g in f["frame_group_id"][:]]
+                else:
+                    groups = f["realization_id"][:].tolist()
+                tensors = {
+                    k: torch.from_numpy(f[k][:])
+                    for k in (
+                        "rx",
+                        "h_true",
+                        "tx_grid",
+                        "nv_true",
+                        "pci",
+                        "ssb_index",
+                        "realization_id",
+                        "snr_db",
+                        "delay_spread_ns",
+                        "doppler_hz",
+                        "ue_speed_mps",
+                        "cfo_hz",
+                        "sto_samples",
                     )
-                if self.rf_impairments_baked:
-                    raise ValueError(
-                        "HDF5 dataset already has rf_impairments_baked=True; refusing to apply CFO/STO twice."
-                    )
-                if "subcarrier_spacing_hz" in h5f.attrs and scs_hz == 30e3:
-                    self.scs_hz = float(h5f.attrs["subcarrier_spacing_hz"])
-                if "n_fft" in h5f.attrs and n_fft == 1024:
-                    self.n_fft = int(h5f.attrs["n_fft"])
-
-            all_ids = np.asarray(h5f["realization_id"][:], dtype=np.int64)
-            all_splits = np.asarray(
-                [_decode_str(s) for s in h5f["split"][:]], dtype=object
-            )
-            verify_no_data_leakage(all_ids, all_splits)
-
-            self.num_bursts = int(h5f["rx"].shape[1])
-            if self.mode == "single_ssb" and not (0 <= self.burst_index < self.num_bursts):
-                raise ValueError(
-                    f"burst_index ({self.burst_index}) out of range for K={self.num_bursts}"
-                )
-
-            if self.split is None:
-                self._indices = np.arange(all_ids.shape[0], dtype=np.int64)
-            else:
-                self._indices = np.nonzero(all_splits == self.split)[0].astype(np.int64)
-
-            self._realization_ids = all_ids[self._indices]
-
-            if self.load_in_memory:
-                idx = self._indices
-                self._cache = {
-                    "rx": np.asarray(h5f["rx"][idx], dtype=np.complex64),
-                    "h_true": np.asarray(h5f["h_true"][idx], dtype=np.complex64),
-                    "pci": np.asarray(h5f["pci"][idx], dtype=np.int32),
-                    "ssb_index": np.asarray(h5f["ssb_index"][idx], dtype=np.int32),
-                    "snr_db": np.asarray(h5f["snr_db"][idx], dtype=np.float32),
-                    "nv_true": np.asarray(h5f["nv_true"][idx], dtype=np.float32),
-                    "delay_spread_ns": np.asarray(
-                        h5f["delay_spread_ns"][idx], dtype=np.float32
-                    ),
-                    "doppler_hz": np.asarray(h5f["doppler_hz"][idx], dtype=np.float32),
-                    "channel_model": np.asarray(
-                        [_decode_str(s) for s in h5f["channel_model"][idx]],
-                        dtype=object,
-                    ),
-                    "realization_id": all_ids[idx],
-                    "split": all_splits[idx],
                 }
-                if self._has_residual_rf_meta:
-                    self._cache["cfo_hz"] = np.asarray(
-                        h5f["cfo_hz"][idx], dtype=np.float32
-                    )
-                    self._cache["sto_samples"] = np.asarray(
-                        h5f["sto_samples"][idx], dtype=np.float32
-                    )
+        else:
+            raise ValueError(f"Unsupported cache extension {suffix!r}; expected '.pt' or '.h5'.")
 
-    @property
-    def realization_ids(self) -> np.ndarray:
-        """Array of ``realization_id`` values belonging to this dataset view."""
-        return self._realization_ids.copy()
+        if split == "all":
+            idx = list(range(len(splits)))
+        else:
+            idx = [i for i, s in enumerate(splits) if s == split]
+        idx_t = torch.tensor(idx, dtype=torch.long)
 
-    def _get_h5(self) -> h5py.File:
-        if self._h5f is None:
-            self._h5f = h5py.File(self.hdf5_path, "r")
-        return self._h5f
+        rx = tensors["rx"][idx_t]
+        h_true = tensors["h_true"][idx_t]
+        tx_grid = tensors["tx_grid"][idx_t]
 
-    def close(self) -> None:
-        """Close any open HDF5 file handle."""
-        if self._h5f is not None:
-            self._h5f.close()
-            self._h5f = None
+        eff_mode = cached_mode if mode is None else mode
+        if eff_mode == "single_ssb" and rx.shape[1] > 1:
+            rx = rx[:, :1]
+            h_true = h_true[:, :1]
+            tx_grid = tx_grid[:, :1]
+        elif eff_mode == "multi_burst" and rx.shape[1] < 2:
+            raise ValueError(f"Requested mode='multi_burst' but cached dataset has K={rx.shape[1]}.")
 
-    def __enter__(self) -> "SSBChannelDataset":
-        return self
-
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        self.close()
-
-    def __del__(self) -> None:
-        self.close()
+        self.mode = eff_mode
+        self.rx = rx.to(self.device)
+        self.h_true = h_true.to(self.device)
+        self.tx_grid = tx_grid.to(self.device)
+        self.nv_true = tensors["nv_true"][idx_t].to(self.device)
+        self.pci = tensors["pci"][idx_t].to(self.device)
+        self.ssb_index = tensors["ssb_index"][idx_t].to(self.device)
+        self.realization_id = tensors["realization_id"][idx_t].to(self.device)
+        self.snr_db = tensors["snr_db"][idx_t].to(self.device)
+        self.delay_spread_ns = tensors["delay_spread_ns"][idx_t].to(self.device)
+        self.doppler_hz = tensors["doppler_hz"][idx_t].to(self.device)
+        self.ue_speed_mps = tensors["ue_speed_mps"][idx_t].to(self.device)
+        self.cfo_hz = tensors["cfo_hz"][idx_t].to(self.device)
+        self.sto_samples = tensors["sto_samples"][idx_t].to(self.device)
+        self.channel_model = tuple(models[i] for i in idx)
+        self.frame_group_id = tuple(groups[i] for i in idx)
 
     def __len__(self) -> int:
-        return int(self._indices.shape[0])
+        return int(self.rx.shape[0])
 
-    def __getitem__(self, idx: int) -> Dict[str, Any]:
-        if idx < 0:
-            idx += len(self)
-        if idx < 0 or idx >= len(self):
-            raise IndexError(f"Index {idx} out of range for dataset of length {len(self)}")
-
-        if self._cache is not None:
-            rx_np = self._cache["rx"][idx]
-            h_true_np = self._cache["h_true"][idx]
-            pci = int(self._cache["pci"][idx])
-            ssb_index = int(self._cache["ssb_index"][idx])
-            snr_db = float(self._cache["snr_db"][idx])
-            nv_true = float(self._cache["nv_true"][idx])
-            delay_spread_ns = float(self._cache["delay_spread_ns"][idx])
-            doppler_hz = float(self._cache["doppler_hz"][idx])
-            channel_model = str(self._cache["channel_model"][idx])
-            realization_id = int(self._cache["realization_id"][idx])
-            split = str(self._cache["split"][idx])
-            cfo_hz = (
-                float(self._cache["cfo_hz"][idx])
-                if self._has_residual_rf_meta
-                else None
-            )
-            sto_samples = (
-                float(self._cache["sto_samples"][idx])
-                if self._has_residual_rf_meta
-                else None
-            )
-        else:
-            file_idx = int(self._indices[idx])
-            h5f = self._get_h5()
-            rx_np = np.asarray(h5f["rx"][file_idx], dtype=np.complex64)
-            h_true_np = np.asarray(h5f["h_true"][file_idx], dtype=np.complex64)
-            pci = int(h5f["pci"][file_idx])
-            ssb_index = int(h5f["ssb_index"][file_idx])
-            snr_db = float(h5f["snr_db"][file_idx])
-            nv_true = float(h5f["nv_true"][file_idx])
-            delay_spread_ns = float(h5f["delay_spread_ns"][file_idx])
-            doppler_hz = float(h5f["doppler_hz"][file_idx])
-            channel_model = _decode_str(h5f["channel_model"][file_idx])
-            realization_id = int(h5f["realization_id"][file_idx])
-            split = _decode_str(h5f["split"][file_idx])
-            cfo_hz = float(h5f["cfo_hz"][file_idx]) if self._has_residual_rf_meta else None
-            sto_samples = (
-                float(h5f["sto_samples"][file_idx])
-                if self._has_residual_rf_meta
-                else None
-            )
-
-        if self.mode == "single_ssb":
-            rx_np = rx_np[self.burst_index]
-            h_true_np = h_true_np[self.burst_index]
-
-        if self.apply_rf_impairment:
-            from src.features.dump_aware import apply_residual_cfo_sto
-
-            rx_np, h_true_np = apply_residual_cfo_sto(
-                rx_np,
-                h_true_np,
-                cfo_hz=float(cfo_hz),
-                sto_samples=float(sto_samples),
-                scs_hz=self.scs_hz,
-                n_fft=self.n_fft,
-            )
-
-        item: Dict[str, Any] = {
-            "rx": torch.from_numpy(np.ascontiguousarray(rx_np)),
-            "h_true": torch.from_numpy(np.ascontiguousarray(h_true_np)),
-            "pci": pci,
-            "ssb_index": ssb_index,
-            "snr_db": snr_db,
-            "nv_true": nv_true,
-            "delay_spread_ns": delay_spread_ns,
-            "doppler_hz": doppler_hz,
-            "channel_model": channel_model,
-            "realization_id": realization_id,
-            "split": split,
+    def __getitem__(self, index: int) -> Dict[str, Any]:
+        return {
+            "rx": self.rx[index],
+            "h_true": self.h_true[index],
+            "tx_grid": self.tx_grid[index],
+            "nv_true": self.nv_true[index],
+            "pci": self.pci[index],
+            "ssb_index": self.ssb_index[index],
+            "realization_id": self.realization_id[index],
+            "snr_db": self.snr_db[index],
+            "delay_spread_ns": self.delay_spread_ns[index],
+            "doppler_hz": self.doppler_hz[index],
+            "ue_speed_mps": self.ue_speed_mps[index],
+            "cfo_hz": self.cfo_hz[index],
+            "sto_samples": self.sto_samples[index],
+            "channel_model": self.channel_model[index],
+            "frame_group_id": self.frame_group_id[index],
         }
-        if self._has_residual_rf_meta:
-            item["cfo_hz"] = float(cfo_hz)
-            item["sto_samples"] = float(sto_samples)
-        return item
+
+    def iter_batches(
+        self,
+        batch_size: int,
+        *,
+        shuffle: bool = False,
+        seed: int = DEFAULT_SEED,
+    ) -> Iterator[SSBChannelBatch]:
+        n = len(self)
+        if shuffle:
+            gen = torch.Generator(device="cpu")
+            gen.manual_seed(int(seed))
+            order = torch.randperm(n, generator=gen).to(self.device)
+            order_list = order.tolist()
+        else:
+            order = torch.arange(n, dtype=torch.long, device=self.device)
+            order_list = list(range(n))
+
+        for start in range(0, n, batch_size):
+            sl = order[start : start + batch_size]
+            sl_list = order_list[start : start + batch_size]
+            yield SSBChannelBatch(
+                rx=self.rx[sl],
+                h_true=self.h_true[sl],
+                tx_grid=self.tx_grid[sl],
+                nv_true=self.nv_true[sl],
+                pci=self.pci[sl],
+                ssb_index=self.ssb_index[sl],
+                realization_id=self.realization_id[sl],
+                snr_db=self.snr_db[sl],
+                delay_spread_ns=self.delay_spread_ns[sl],
+                doppler_hz=self.doppler_hz[sl],
+                ue_speed_mps=self.ue_speed_mps[sl],
+                cfo_hz=self.cfo_hz[sl],
+                sto_samples=self.sto_samples[sl],
+                channel_model=tuple(self.channel_model[i] for i in sl_list),
+                meta={"split": self.split, "mode": self.mode, "cached": True},
+            )
 
 
 __all__ = [
-    "REQUIRED_HDF5_DATASETS",
-    "VALID_MODES",
+    "SPLIT_OFFSETS",
+    "SPLIT_SEED_OFFSETS",
+    "SSBCachedDataset",
+    "SionnaStreamingDataset",
     "VALID_SPLITS",
-    "SSBChannelDataset",
     "assign_splits",
     "assign_stratified_splits",
-    "build_dataset_hdf5",
+    "export_dataset_cache",
     "split_realization_ids",
     "verify_no_data_leakage",
-    "write_dataset_hdf5",
 ]

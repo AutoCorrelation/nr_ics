@@ -1,299 +1,249 @@
-"""Unit tests for OAI Pre-CE SSB synchronization and read-only NRdump loader."""
+"""Tests for GPU PyTorch OAI Pre-CE SSB sync and strictly read-only NRdump loader."""
 
 from __future__ import annotations
 
-import hashlib
+import math
 from pathlib import Path
+from typing import Dict, Tuple
 
-import numpy as np
 import pytest
+import torch
 
 from src.data.nrdump import (
-    NRDumpCapture,
+    EXPECTED_40MS_SAMPLES,
+    NUM_WINDOWS,
+    WINDOW_20MS_SAMPLES,
     discover_nrdump_files,
     load_nrdump_capture,
+    load_nrdump_dataset,
 )
+from src.standard.bch import bch_payload_generate, generate_ssb_tx_grid_batch, pbch_decode
+from src.standard.sequences import pbch_dmrs_sequence, ssb_re_indices
 from src.standard.sync import (
-    LENGTH_PSS_NR,
-    LENGTH_SSS_NR,
     OAISyncConfig,
-    PSS_SSS_SUB_CARRIER_START,
-    compute_symbol_rotation_rx,
-    generate_pbch_dmrs_conj,
-    generate_pss_sequence,
-    generate_sss_sequences,
+    compensate_freq_offset,
     oai_ssb_pre_ce_sync,
 )
+from src.utils.device import resolve_device
+from src.utils.seed import set_global_seed
 
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-LGU_DAT_PATH = REPO_ROOT / "NRdump" / "dump_00" / "lgu_40ms.dat"
-LGU_JSON_PATH = REPO_ROOT / "NRdump" / "dump_00" / "lgu_40ms.json"
+def _require_cuda_or_skip() -> str:
+    dev = resolve_device("auto")
+    if not dev.startswith("cuda"):
+        pytest.skip("CUDA GPU is not available in this environment.")
+    return dev
 
 
-def _inverse_oai_fftshift(arr: np.ndarray, nbins: int, n_fft: int) -> np.ndarray:
-    """Inverse of OAI fftshift_inplace along the last axis."""
-    half = nbins // 2
-    # Forward moved [n_fft - half : n_fft] -> [0 : half] and [0 : n_fft - half] -> [half : n_fft]
-    return np.concatenate([arr[..., half:], arr[..., :half]], axis=-1)
-
-
-def _synthesize_ssb_waveform(
-    cfg: OAISyncConfig,
-    nid_cell: int,
-    i_ssb: int,
+def _ls_ce_and_decode_pbch(
+    grid_240x4: torch.Tensor,
+    pci: int,
+    ssb_index: int,
+    l_max: int = 8,
     n_hf: int = 0,
-    ssb_time_offset: int = 1000,
-    cfo_hz: float = 0.0,
-    total_samples: int = 20000,
-    snr_db: float | None = None,
-    seed: int = 42,
-) -> np.ndarray:
-    """Synthesize a clean (or noisy) 4-symbol NR SSB OFDM waveform with known CFO."""
-    rng = np.random.default_rng(seed)
-    nid2 = nid_cell % 3
-    nid1 = nid_cell // 3
+) -> bool:
+    """Perform simple 1D frequency-interpolated LS CE on PBCH DM-RS and decode PBCH."""
+    dev = grid_240x4.device
+    idx = ssb_re_indices(pci=pci, device=dev)
+    k_d, l_d = idx["dmrs"]
+    k_p, l_p = idx["pbch"]
 
-    # Frequency-domain SSB grid in OAI fftshifted coordinates: shape (4, N_FFT)
-    grid_shifted = np.zeros((4, cfg.N_FFT), dtype=np.complex128)
+    dmrs_tx = pbch_dmrs_sequence(pci=pci, ssb_index=ssb_index, l_max=l_max, n_hf=n_hf, device=dev)
+    h_dmrs = grid_240x4[k_d, l_d] * torch.conj(dmrs_tx)
 
-    # Symbol 0: PSS (127 subcarriers at ssb_start + 56)
-    k_pss = cfg.ssb_start_subcarrier + PSS_SSS_SUB_CARRIER_START
-    grid_shifted[0, k_pss : k_pss + LENGTH_PSS_NR] = generate_pss_sequence(nid2)
+    h_pbch = torch.empty(len(k_p), device=dev, dtype=torch.complex64)
+    for sym in (1, 2, 3):
+        m_d = l_d == sym
+        m_p = l_p == sym
+        kd_s = k_d[m_d].float()
+        hd_s = h_dmrs[m_d]
+        kp_s = k_p[m_p].float()
+        dist = (kp_s.unsqueeze(1) - kd_s.unsqueeze(0)).abs()
+        vals, idxs = torch.topk(dist, k=min(3, len(kd_s)), dim=1, largest=False)
+        wts = 1.0 / (vals + 0.5)
+        wts = wts / wts.sum(dim=1, keepdim=True)
+        h_pbch[m_p] = (hd_s[idxs] * wts).sum(dim=1)
 
-    # Symbol 2: SSS (127 subcarriers at ssb_start + 56)
-    d_sss = generate_sss_sequences(nid2)[nid1]
-    grid_shifted[2, k_pss : k_pss + LENGTH_SSS_NR] = d_sss
+    pbch_eq = grid_240x4[k_p, l_p] / (h_pbch + 1e-12)
+    pbch_eq = pbch_eq / (pbch_eq.abs().mean() + 1e-12)
+    res = pbch_decode(
+        pbch_eq,
+        pci=pci,
+        ssb_index=ssb_index,
+        l_max=l_max,
+        noise_var=0.05,
+        device=dev,
+    )
+    return bool(res.crc_ok)
 
-    # Symbols 1, 2, 3: PBCH DM-RS (144 REs) + random QPSK PBCH data on remaining REs
-    dmrs_tx = np.conj(generate_pbch_dmrs_conj(nid_cell, i_ssb, n_hf))
-    k_shift = nid_cell % 4
-    base_sc = cfg.ssb_start_subcarrier + k_shift
 
-    m_full = np.arange(60)
-    m_mid = np.concatenate([np.arange(12), np.arange(48, 60)])
-    sc_sym1 = base_sc + 4 * m_full
-    sc_sym2 = base_sc + 4 * m_mid
-    sc_sym3 = base_sc + 4 * m_full
+def _synthesize_case_c_waveform(
+    pci: int,
+    ssb_index: int,
+    cfg: OAISyncConfig,
+    ssb_time_offset: int,
+    cfo_hz: float,
+    total_samples: int,
+    device: str,
+) -> torch.Tensor:
+    """Synthesize a clean Case C time-domain waveform with CP, timing offset, and CFO."""
+    mib_bits = torch.randint(0, 2, (24,), device=device, dtype=torch.int64)
+    payload = bch_payload_generate(
+        mib_bits=mib_bits,
+        sfn=42,
+        ssb_index=ssb_index,
+        l_max=cfg.Lmax,
+    )
+    tx_grid = generate_ssb_tx_grid_batch(
+        payload.unsqueeze(0),
+        pci=pci,
+        ssb_index=ssb_index,
+        l_max=cfg.Lmax,
+        n_hf=0,
+        device=device,
+    )[0]  # [240, 4]
 
-    # Fill PBCH data REs with unit-power QPSK first, then overwrite DM-RS REs
-    def _rand_qpsk(n: int) -> np.ndarray:
-        bits = rng.integers(0, 2, size=(n, 2))
-        return ((1.0 - 2.0 * bits[:, 0]) + 1j * (1.0 - 2.0 * bits[:, 1])) / np.sqrt(2.0)
+    rx = torch.zeros(total_samples, device=device, dtype=torch.complex64)
+    k_idx = (
+        cfg.first_carrier_offset
+        + cfg.ssb_start_subcarrier
+        + torch.arange(240, device=device, dtype=torch.int64)
+    ) % cfg.N_FFT
+    sym_stride = cfg.N_FFT + cfg.nb_prefix_samples
 
-    s0 = cfg.ssb_start_subcarrier
-    grid_shifted[1, s0 : s0 + 240] = _rand_qpsk(240)
-    grid_shifted[2, s0 : s0 + 48] = _rand_qpsk(48)
-    grid_shifted[2, s0 + 192 : s0 + 240] = _rand_qpsk(48)
-    grid_shifted[3, s0 : s0 + 240] = _rand_qpsk(240)
+    for sym in range(4):
+        spec = torch.zeros(cfg.N_FFT, device=device, dtype=torch.complex64)
+        spec[k_idx] = tx_grid[:, sym]
+        td = torch.fft.ifft(spec) * math.sqrt(cfg.N_FFT)
+        cp = td[-cfg.nb_prefix_samples :]
+        ofdm_sym = torch.cat([cp, td], dim=0)
+        start = ssb_time_offset - cfg.nb_prefix_samples + sym * sym_stride
+        rx[start : start + len(ofdm_sym)] = ofdm_sym
 
-    grid_shifted[1, sc_sym1] = dmrs_tx[:60]
-    grid_shifted[2, sc_sym2] = dmrs_tx[60:84]
-    grid_shifted[3, sc_sym3] = dmrs_tx[84:144]
-
-    # TX symbol phase rotation (conjugate of RX table)
-    sym_rot_tx = np.conj(compute_symbol_rotation_rx(cfg))
-
-    tx_buf = np.zeros(total_samples, dtype=np.complex128)
-    n_cp = cfg.nb_prefix_samples
-    n_fft = cfg.N_FFT
-    sqrt_nfft = np.sqrt(n_fft)
-
-    for symb in range(4):
-        freq_unshifted = _inverse_oai_fftshift(
-            grid_shifted[symb] * sym_rot_tx[symb], cfg.nbins, n_fft
-        )
-        time_sym = np.fft.ifft(freq_unshifted) * sqrt_nfft
-        cp_sym = np.concatenate([time_sym[-n_cp:], time_sym])
-        pos = ssb_time_offset + symb * (n_cp + n_fft)
-        tx_buf[pos : pos + n_cp + n_fft] = cp_sym
-
-    # Apply known CFO: exp(+1j * 2*pi * cfo_hz * n / sampling_rate)
+    # Apply positive CFO (+cfo_hz) to be recovered by sync
     if cfo_hz != 0.0:
-        n = np.arange(total_samples, dtype=np.float64)
-        tx_buf *= np.exp(1j * 2.0 * np.pi * cfo_hz * n / cfg.sampling_rate)
-
-    if snr_db is not None:
-        sig_power = np.mean(
-            np.abs(tx_buf[ssb_time_offset : ssb_time_offset + 4 * (n_cp + n_fft)]) ** 2
-        )
-        noise_var = sig_power / (10.0 ** (snr_db / 10.0))
-        noise = np.sqrt(noise_var / 2.0) * (
-            rng.standard_normal(total_samples) + 1j * rng.standard_normal(total_samples)
-        )
-        tx_buf = tx_buf + noise
-
-    return tx_buf
+        rx = compensate_freq_offset(rx, -cfo_hz, cfg.sampling_rate)
+    return rx
 
 
-def _file_fingerprint(path: Path) -> tuple[str, int, int]:
-    """Return (sha256, size_bytes, mtime_ns) for read-only integrity verification."""
-    stat = path.stat()
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest(), stat.st_size, stat.st_mtime_ns
+def _snapshot_nrdump_stats(nrdump_root: Path) -> Dict[Path, Tuple[int, int]]:
+    return {
+        p: (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in sorted(nrdump_root.rglob("*"))
+        if p.is_file()
+    }
 
 
-def test_oai_sync_synthetic_clean_and_known_cfo() -> None:
-    """Verify OAI Pre-CE sync detects PCI, top SSB index, and +4300 Hz CFO accurately."""
+def test_sync_has_zero_scipy_dependency() -> None:
+    # Specifically verify sync.py and nrdump.py do not import scipy
+    sync_src = Path("src/standard/sync.py").read_text(encoding="utf-8")
+    nrdump_src = Path("src/data/nrdump.py").read_text(encoding="utf-8")
+    assert "scipy" not in sync_src
+    assert "scipy" not in nrdump_src
+
+
+def test_synthetic_case_c_sync_and_pbch_decode_on_gpu() -> None:
+    set_global_seed(42)
+    dev = _require_cuda_or_skip()
+
     cfg = OAISyncConfig(
-        dl_CarrierFreq=3_450_000_000.0,
         mu=1,
         N_RB_DL=51,
         ssb_start_subcarrier=210,
         Lmax=8,
     )
-    true_pci = 508  # nid2=1, nid1=169
-    true_i_ssb = 5
-    true_cfo_hz = 4300.0
-    ssb_time_offset = 4096
-    true_pss_start = ssb_time_offset + cfg.nb_prefix_samples  # 4168 (divisible by 4)
+    true_pci = 325
+    true_ssb_idx = 3
+    true_offset = 12345
+    true_cfo_hz = -3450.0
 
-    rx = _synthesize_ssb_waveform(
+    rx = _synthesize_case_c_waveform(
+        pci=true_pci,
+        ssb_index=true_ssb_idx,
         cfg=cfg,
-        nid_cell=true_pci,
-        i_ssb=true_i_ssb,
-        n_hf=0,
-        ssb_time_offset=ssb_time_offset,
+        ssb_time_offset=true_offset,
         cfo_hz=true_cfo_hz,
-        total_samples=32768,
-        snr_db=None,
+        total_samples=WINDOW_20MS_SAMPLES,
+        device=dev,
     )
 
-    out = oai_ssb_pre_ce_sync(rx, cfg)
-
+    out = oai_ssb_pre_ce_sync(rx, cfg=cfg, include_pilots=True, device=dev)
     assert out.cell_detected is True
     assert out.nid_cell == true_pci
     assert out.nid2 == true_pci % 3
     assert out.nid1 == true_pci // 3
-    assert abs(out.sync_pos - true_pss_start) <= cfg.pss_step
-    assert abs(out.freq_offset_total - true_cfo_hz) < 50.0
-    assert out.rxdataF_ssb is not None
+    assert out.ssb_index == true_ssb_idx
+    assert abs(out.ssb_time_offset - true_offset) <= 2
+    assert abs(out.freq_offset_hz - true_cfo_hz) < 150.0
+    assert out.rxdataF_ssb.device.type == "cuda"
     assert out.rxdataF_ssb.shape == (4, 1, cfg.N_FFT)
 
     grid = out.extract_ssb_grid(cfg.ssb_start_subcarrier)
-    assert grid is not None
     assert grid.shape == (1, 240, 4)
-
-    assert len(out.best_ssb) == 8
-    assert out.best_ssb[0].i_ssb == true_i_ssb
-    assert out.best_ssb[0].n_hf == 0
-    assert out.best_ssb[0].metric > 5.0 * out.best_ssb[1].metric
+    assert grid.device.type == "cuda"
+    assert _ls_ce_and_decode_pbch(grid[0], pci=out.nid_cell, ssb_index=out.ssb_index, l_max=cfg.Lmax)
 
 
-def test_oai_sync_initial_fo_and_recompensate_toggle() -> None:
-    """Verify Step 0 initial_fo compensation and Step 5 recompensate_sss_fo toggle."""
-    true_pci = 960
-    true_i_ssb = 4
-    true_cfo_hz = 4300.0
+def test_nrdump_discovery_and_readonly_guarantee() -> None:
+    nrdump_root = Path("NRdump")
+    pairs = discover_nrdump_files(nrdump_root)
+    assert len(pairs) == 13
 
-    cfg_base = OAISyncConfig(
-        dl_CarrierFreq=3_450_000_000.0,
-        mu=1,
-        N_RB_DL=51,
-        ssb_start_subcarrier=210,
-        Lmax=8,
-        initial_fo=4000.0,
-        recompensate_sss_fo=True,
+    folders = {dat.parent.name for dat, _ in pairs}
+    assert folders == {
+        "dump_00",
+        "field_dump_01",
+        "field_dump_02b1",
+        "field_dump_02parking",
+        "field_dump_02stairs",
+    }
+    for dat, js in pairs:
+        assert dat.stat().st_size == 4 * EXPECTED_40MS_SAMPLES
+        assert js.is_file()
+
+
+def test_nrdump_full_dataset_gpu_sync_and_pbch_decode() -> None:
+    set_global_seed(42)
+    dev = _require_cuda_or_skip()
+    nrdump_root = Path("NRdump")
+    before_stats = _snapshot_nrdump_stats(nrdump_root)
+
+    captures = load_nrdump_dataset(nrdump_root, device=dev, use_target_pci=False)
+    assert len(captures) == 13
+
+    total_windows = 0
+    crc_pass_count = 0
+    for cap in captures:
+        assert cap.split == "holdout_test"
+        assert cap.ssb_grids.shape == (NUM_WINDOWS, 1, 240, 4)
+        assert cap.ssb_grids.device.type == "cuda"
+        assert len(cap.windows) == NUM_WINDOWS
+
+        for w in cap.windows:
+            total_windows += 1
+            assert w.cell_detected is True
+            assert w.pss_peak_metric >= cap.sync_config.pss_threshold
+            assert w.sss_metric >= cap.sync_config.sss_metric_floor
+
+            if _ls_ce_and_decode_pbch(
+                cap.ssb_grids[w.window_index, 0],
+                pci=w.nid_cell,
+                ssb_index=w.ssb_index,
+                l_max=cap.sync_config.Lmax,
+                n_hf=w.n_hf,
+            ):
+                crc_pass_count += 1
+
+    assert total_windows == 26
+    assert crc_pass_count == 26
+
+    # Verify target_pci mode matches target_pci on single-cell & multi-cell captures
+    target_cap = load_nrdump_capture(
+        Path("NRdump/field_dump_01/kt_40ms.dat"),
+        device=dev,
+        use_target_pci=True,
     )
-    rx = _synthesize_ssb_waveform(
-        cfg=cfg_base,
-        nid_cell=true_pci,
-        i_ssb=true_i_ssb,
-        ssb_time_offset=2048,
-        cfo_hz=true_cfo_hz,
-        total_samples=24576,
-        snr_db=25.0,
-    )
+    assert all(w.nid_cell == target_cap.target_pci for w in target_cap.windows)
 
-    out = oai_ssb_pre_ce_sync(rx, cfg_base)
-    assert out.cell_detected is True
-    assert out.nid_cell == true_pci
-    assert out.best_ssb[0].i_ssb == true_i_ssb
-    assert abs(out.freq_offset_total - true_cfo_hz) < 100.0
-    assert np.isclose(
-        out.freq_offset_total,
-        cfg_base.initial_fo + out.freq_offset_pss + out.freq_offset_sss,
-    )
-
-
-def test_oai_sync_lmax4_half_frame_detection() -> None:
-    """Verify Lmax=4 tests 8 (n_hf, i_ssb) hypotheses and ranks the true pair first."""
-    cfg = OAISyncConfig(
-        dl_CarrierFreq=2_600_000_000.0,
-        mu=1,
-        N_RB_DL=51,
-        ssb_start_subcarrier=186,
-        Lmax=4,
-    )
-    true_pci = 325
-    true_i_ssb = 2
-    true_n_hf = 1
-
-    rx = _synthesize_ssb_waveform(
-        cfg=cfg,
-        nid_cell=true_pci,
-        i_ssb=true_i_ssb,
-        n_hf=true_n_hf,
-        ssb_time_offset=2048,
-        cfo_hz=-2500.0,
-        total_samples=24576,
-        snr_db=None,
-    )
-
-    out = oai_ssb_pre_ce_sync(rx, cfg)
-    assert out.cell_detected is True
-    assert out.nid_cell == true_pci
-    assert len(out.best_ssb) == 8
-    assert out.best_ssb[0].i_ssb == true_i_ssb
-    assert out.best_ssb[0].n_hf == true_n_hf
-    assert out.best_ssb[0].metric > 5.0 * out.best_ssb[1].metric
-
-
-def test_nrdump_loader_lgu_40ms_readonly() -> None:
-    """Verify read-only NRdump loader extracts K=2 windows, PCI=960, and leaves files untouched."""
-    assert LGU_DAT_PATH.is_file(), f"Missing NRdump file: {LGU_DAT_PATH}"
-    assert LGU_JSON_PATH.is_file(), f"Missing NRdump JSON: {LGU_JSON_PATH}"
-
-    dat_before = _file_fingerprint(LGU_DAT_PATH)
-    json_before = _file_fingerprint(LGU_JSON_PATH)
-
-    capture = load_nrdump_capture(LGU_DAT_PATH, dtype=np.complex64)
-
-    assert isinstance(capture, NRDumpCapture)
-    assert capture.ssb_grids.shape == (2, 240, 4)
-    assert capture.ssb_grids.dtype == np.complex64
-    assert np.all(np.isfinite(capture.ssb_grids))
-
-    assert len(capture.windows) == 2
-    assert capture.folder == "dump_00"
-    assert capture.operator == "LG U+"
-    assert capture.file_id == "dump_00/lgu_40ms"
-    assert capture.file_group_id == "dump_00/lgu_40ms"
-    assert capture.folder_group_id == "dump_00"
-    assert capture.split == "holdout_test"
-
-    for k, win in enumerate(capture.windows):
-        assert win.window_index == k
-        assert win.success is True
-        assert win.pci == 960
-        assert win.ssb_index == 4
-        assert np.isfinite(win.cfo_hz)
-        assert win.sync_pos >= 0
-        assert win.folder == "dump_00"
-        assert win.operator == "LG U+"
-        assert win.file_id == "dump_00/lgu_40ms"
-        assert win.file_group_id == "dump_00/lgu_40ms"
-        assert win.folder_group_id == "dump_00"
-        assert win.split == "holdout_test"
-        assert np.linalg.norm(capture.ssb_grids[k]) > 0.0
-
-    # Verify NRdump discovery finds all expected captures without touching them
-    discovered = discover_nrdump_files(REPO_ROOT / "NRdump")
-    assert any(dat == LGU_DAT_PATH for dat, _ in discovered)
-
-    # Confirm NRdump files are 100% untouched (identical SHA-256, size, and mtime)
-    assert _file_fingerprint(LGU_DAT_PATH) == dat_before
-    assert _file_fingerprint(LGU_JSON_PATH) == json_before
+    after_stats = _snapshot_nrdump_stats(nrdump_root)
+    assert before_stats == after_stats

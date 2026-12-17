@@ -1,0 +1,37 @@
+{
+  "experiment_name": "phy_3p5g_1t4r",
+  "seed": 42,
+  "device": "auto",
+  "mode": "single_ssb",
+  "channel": {
+    "carrier_frequency_hz": 3500000000.0,
+    "subcarrier_spacing_hz": 30000.0,
+    "n_fft": 1024,
+    "n_cp": 72,
+    "sampling_frequency_hz": 30720000.0,
+    "num_tx_ant": 1,
+    "num_rx_ant": 4,
+    "num_bursts": 1,
+    "t_ssb_ms": 20.0,
+    "domain": "ofdm",
+    "channel_models": [
+      "TDL-A",
+      "TDL-B",
+      "TDL-C",
+      "CDL-C",
+      "CDL-D",
+      "UMi",
+      "UMa"
+    ],
+    "stratified_models": true,
+    "snr_db_range": [-12.0, 20.0],
+    "delay_spread_ns_range": [10.0, 1000.0],
+    "delay_spread_sampling": "log_uniform",
+    "ue_speed_kmh_range": [0.0, 120.0],
+    "cfo_hz_range": [-500.0, 500.0],
+    "sto_samples_range": [-4.0, 4.0],
+    "positive_late_fft_window": true,
+    "seed": 42,
+    "device": "auto"
+  }
+}

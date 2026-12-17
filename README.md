@@ -1,75 +1,73 @@
-# NR ICS
+# NR ICS — GPU-Native Sionna 2.2+ 5G NR SSB/PBCH PHY & Channel Framework
 
-이 저장소는 NRdump에 저장된 LG U+, SKT, KT capture 설정을 사용하여 isolated 5G NR SSB의 초기 동기화와 PBCH CRC PASS 성공률을 재현하는 MATLAB 실험 환경입니다. 기존 capture와 `verify_*` 스크립트는 그대로 보존합니다. 이전 MATLAB/Python/Sionna 파이프라인과 벤치마크는 [archive 안내](archive/2026-11-12_ssb_sionna/ARCHIVE.md)에서 확인할 수 있습니다.
+**NVIDIA Sionna 2.2+ (`sionna.phy`) + PyTorch CUDA** 기반으로 5G NR 초기 접속(SSB/PBCH/DM-RS) 채널 생성, 물리계층 송수신, 고전 채널 추정 Baseline, 그리고 실제 USRP B210 측정 캡처(`NRdump/`) 동기화·평가를 End-to-End GPU 텐서로 수행하는 모듈형 프레임워크입니다.
 
-## 실행
+## 주요 특징
 
-MATLAB R2026a와 5G Toolbox가 설치된 환경에서 저장소 루트로 이동한 뒤 다음 명령을 실행합니다.
+- **100% GPU-Native 3GPP NR PHY (`src/standard/`)**:
+  - `sequences.py`: TS 38.211/38.213 Gold, PSS, SSS, PBCH DM-RS 시퀀스 및 `240×4` SSB RE 매핑 (`127 PSS + 127 SSS + 144 DM-RS + 432 PBCH + 130 Guard = 960 RE`)
+  - `bch.py`: Sionna `CRCEncoder("CRC24C")`, `PolarEncoder`, `PolarSCLDecoder`, `Mapper("qam", 2)`, `Demapper("app", "qam", 2)` 기반 TS 38.212 BCH/PBCH GPU 인코더·디코더 (`N=512, K=56, E=864`)
+  - `resource_grid.py`: Sionna `ResourceGrid`, `PilotPattern`, `ResourceGridMapper`, `OFDMModulator`, `OFDMDemodulator` 어댑터
+  - `sync.py`: SciPy 의존성 없이 PyTorch GPU 텐서로 구현한 OAI Pre-CE SSB 동기화 (PSS 상관/FFO 추정·보정, OFDM 복조, 15-위상 SSS 검출, PBCH DM-RS 랭킹)
+- **일반화 GPU Sionna 채널 생성 및 Zero-Leakage 데이터 파이프라인 (`src/data/`)**:
+  - `channel.py`: `TDL-A~E`, `CDL-A~E`, `UMi`, `UMa`, `RMa` 지원, `1T1R` SISO 및 `1T4R` SIMO (`PanelArray` 설정 가능), `3.5 GHz (n78)` / `7 GHz` 다중 대역, `single_ssb` / `multi_burst`, `ofdm` 및 `time` 도메인(CP-overflow ISI, 잔여 CFO-ICI, 연속/정수 STO, RX Gain, ADC 클리핑) 지원
+  - `dataset.py`: 디스크 병목 없는 On-the-fly GPU 스트리밍 (`SionnaStreamingDataset`) + 선택적 `.pt`/`.h5` 캐시 (`export_dataset_cache`, `SSBCachedDataset`) + `realization_id`/40ms 그룹 기반 Zero-Leakage 분할 검증 (`verify_no_data_leakage`)
+  - `nrdump.py`: `NRdump/*/*_40ms.dat` + `*_40ms.json` **Read-Only** 로더 (20ms × 2 윈도우 분할 및 GPU 동기화)
+- **Sionna 내장 GPU Baselines & Stage 2 모델 스캐폴드 (`src/features/`, `src/baselines/`, `src/models/`)**:
+  - `features/pilots.py`: GPU 텐서 파일럿 추출 및 `144 RE (dmrs_only)` / `271 RE (dmrs_sss)` / `398 RE (dmrs_pss_sss)` 입력 어댑터
+  - `baselines/sionna_estimators.py`: Sionna `LSChannelEstimator`, `LMMSEChannelEstimator` (`tdl_freq_cov_mat`/`tdl_time_cov_mat` 및 TR 38.901 공분산 텐서, `pci % 4` 마스트 캐싱 기반 혼합 PCI GPU 배치 처리), `LMMSEEqualizer` (`1T1R`/`1T4R` SIMO MRC)
+  - `models/base.py`: Stage 2 AI/ML 채널 추정기용 `BaseSSBChannelEstimator` 및 `MODEL_REGISTRY`
+- **통합 GPU 평가 엔진 및 CLI (`src/eval/`, `scripts/`)**:
+  - `metrics.py` & `evaluator.py`: `NMSE (PBCH/DMRS/Full)`, `EVM (%)`, `Conditional/Overall BLER`, `PSS/SSS MDR` 산출 및 `NRdump` AWGN noise-loading SNR sweep 평가 (CSV, JSON, PNG 리포트 출력)
 
-```matlab
-results = run_ssb_simulation("quick");
+## 디렉터리 구조
+
+```text
+nr_ics/
+├── NRdump/                 # [Read-Only] USRP B210 실측 40ms 기지국 SSB 캡처
+├── configs/                # phy_3p5g_1t1r.json, phy_3p5g_1t4r.json, phy_7g_1t4r.json, eval_nrdump.json
+├── data/                   # Git 제외 (raw, interim, processed, external)
+├── models/                 # Stage 2 AI/ML 체크포인트 저장 디렉터리
+├── notebooks/              # EDA 및 검증용 노트북
+├── reports/                # 평가 수치 리포트 및 figures/
+├── src/
+│   ├── utils/              # seed(42), CUDA/Sionna device, config, logging
+│   ├── standard/           # sequences.py, bch.py, resource_grid.py, sync.py
+│   ├── data/               # channel.py, dataset.py, nrdump.py
+│   ├── features/           # pilots.py
+│   ├── baselines/          # sionna_estimators.py
+│   ├── models/             # base.py
+│   └── eval/               # metrics.py, evaluator.py
+├── scripts/                # generate_data.py, evaluate_baselines.py, evaluate_nrdump.py
+├── tests/                  # pytest 단위·통합 테스트 스위트
+├── .env.example
+├── AGENTS.md
+└── pyproject.toml
 ```
 
-`quick`은 SNR `[-10 0 10]` dB에서 각 SNR마다 2회 실행하는 smoke curve입니다. 통계적으로 안정된 benchmark로 해석하지 않습니다. 기본 설정으로 전체 실험을 실행하려면 다음 명령을 사용합니다.
+## 환경 구성 및 실행
 
-```matlab
-results = run_ssb_simulation("full");
+### 1. Python 환경 (`uv`)
+
+```powershell
+uv sync --python 3.11
 ```
 
-기본 설정은 각 SNR에서 100회 실행합니다. `nrssb.default_config()` 결과를 수정해 사용자 설정을 전달할 수도 있습니다.
+### 2. 전체 테스트 실행
 
-```matlab
-config = nrssb.default_config();
-config.Operator = "skt";
-config.SNRdB = [-5 0 5];
-config.TrialsPerSNR = 20;
-results = run_ssb_simulation(config);
+```powershell
+.\.venv\Scripts\pytest.exe -v
 ```
 
-실행 결과는 기본적으로 `results/matlab_ssb`에 MAT, CSV, CRC 요약 PNG, 채널별 진단 PNG와 MATLAB FIG 파일로 저장합니다. `results.Summary`에는 Channel, Estimator, SNRdB, Trials, PassCount, SuccessRatePercent가 들어갑니다. CSV에는 재현을 위한 Seed와 전체 ConfigurationJSON도 기록합니다. 모든 동기화 시도는 CRC PASS 여부와 관계없이 Trials 분모에 포함됩니다.
+### 3. CLI 실행 예시
 
-기본값인 `MakeDiagnosticPlots=true`는 채널마다 설정된 SNR 중 가장 높은 지점의 첫 번째 trial을 대표 사례로 저장합니다. 사례 선택에는 CRC 결과를 사용하지 않으며, 이미 수행한 동기화와 복호화 데이터를 그대로 사용합니다. 진단 Figure의 PSS panel은 수신 waveform에서 측정한 시간 영역 matched correlation을 sample offset에 따라 표시합니다. NID2=0, 1, 2를 각각 곡선으로 그리고, 전체 수치 최댓값의 `x`와 sample, NID2, correlation 값을 표시합니다. sample offset은 입력 waveform의 0-based 좌표이며, PSS OFDM symbol의 CP 첫 sample을 가리킵니다. SSS는 검출된 NID2에 조건화한 NID1 축을 유지하고, PBCH DM-RS는 `i_bar_SSB` 축을 유지합니다. 두 panel도 각각 수치 최댓값을 표시합니다. 이 밖에 수신 PBCH constellation과 estimator별 equalized PBCH constellation을 포함합니다. 대표 데이터는 `results.Diagnostics.Examples`에서 확인할 수 있고, 시간 영역 PSS trace는 대표 trial에만 보관합니다. 예전 MAT snapshot에는 raw received waveform이 없으므로 그 snapshot에 시간 영역 trace를 새로 만들 수 없습니다. trace가 저장되지 않은 snapshot은 PSS panel을 unavailable로 표시하며 기존 세 identity score를 sample 축에 대신 그리지 않습니다. 진단 PNG와 FIG 경로는 `results.ArtifactPaths.DiagnosticsPNG` 및 `results.ArtifactPaths.DiagnosticsFIG`에 저장됩니다. `MakeDiagnosticPlots=false`를 지정하면 CRC 요약 Figure는 유지하면서 채널별 진단 Figure만 끌 수 있습니다. `MakePlots=false`를 지정하면 모든 Figure 생성을 끕니다.
+```powershell
+# GPU 스트리밍 데이터 생성 (+ 선택적 .pt/.h5 캐시 저장)
+.\.venv\Scripts\python.exe scripts/generate_data.py --config configs/phy_3p5g_1t1r.json --num-realizations 64 --batch-size 16
 
-MATLAB 테스트나 headless 실행에서는 Figure 창을 표시하지 않도록 설정할 수 있습니다.
+# 합성 3GPP 채널(1T1R / 1T4R, 3.5 GHz / 7 GHz) Sionna LS / LMMSE 평가
+.\.venv\Scripts\python.exe scripts/evaluate_baselines.py --config configs/phy_3p5g_1t4r.json --num-realizations 128 --batch-size 32
 
-```matlab
-config = nrssb.default_config();
-config.FigureVisible = "off";
-results = run_ssb_simulation(config);
+# Read-only NRdump GPU 동기화 + AWGN SNR sweep 평가
+.\.venv\Scripts\python.exe scripts/evaluate_nrdump.py --pilot-mode dmrs_only --snr-offsets raw 20 10 0 -5
 ```
-
-## 수신 IQ Threshold 실험
-
-저장된 NRdump IQ에 이진 Threshold hard decision을 적용하고 PBCH CRC를 비교하는 별도 실험은 [실험 README](experiments/threshold_quantized_iq/README.md)에서 시작합니다. 해당 디렉터리의 [AGENTS.md](experiments/threshold_quantized_iq/AGENTS.md)는 실험 규칙과 실행 harness를 설명하고, 자세한 Threshold 정의와 결과 한계는 실험 설계서에 기록했습니다.
-
-## 범위와 가정
-
-시뮬레이터는 40 ms 전체 carrier를 생성하지 않고, Case C 배치와 BCH 인코딩 PBCH를 포함한 isolated SSB 하나를 처리합니다. 각 trial은 seed로 재현할 수 있는 무작위 24-bit payload를 BCH에 입력합니다. 이 payload는 BCH encode/decode 경로를 검증하며, 의미 있는 ASN.1 MIB field를 구성한 메시지는 아닙니다. 실험 runner는 waveform에 carrier frequency offset을 추가하지 않으므로 SNR curve는 0 Hz 송신 CFO 조건을 가정합니다. `test_core/testBlindSearchTimingAndCFO`는 별도로 -3911 Hz offset을 주입해 receiver CFO search를 확인합니다.
-
-SNR은 unit-energy SSB 심볼을 기준으로 한 transmit-reference per-subcarrier Es/N0입니다. 수신기는 각 channel realization의 측정 수신 전력으로 잡음 전력을 다시 맞추지 않습니다. TDL-B와 CDL-B도 설정된 정규화 channel gain을 적용한 뒤 동일한 분석적 잡음 분산을 사용합니다.
-
-LMMSE는 PBCH DM-RS만 사용하여 주파수 방향 phase slope와 DM-RS symbol별 공통 phase를 추정합니다. 추정한 phase를 제거한 뒤 중앙이 0 mean delay인 exponential-PDP covariance로 channel을 예측하고, 예측 결과에 phase를 다시 적용합니다. 주파수 phase slope가 나타내는 equivalent timing offset은 normal CP 한 구간으로 제한합니다. 이 phase alignment는 관측한 DM-RS에 기반한 수신기 가정이며, 송신 grid나 실제 channel path를 참조하지 않습니다. 자세한 covariance 식과 한계는 [검증 안내](docs/VALIDATION.md)를 참고합니다.
-
-MATLAB 테스트는 다음과 같이 실행합니다.
-
-```matlab
-addpath(fullfile(pwd, "matlab"));
-results = runtests(fullfile(pwd, "tests", "matlab"));
-table(results)
-```
-
-테스트의 실행 기록과 모델링 가정은 [검증 안내](docs/VALIDATION.md)에 설명되어 있습니다.
-
-## 진단 Figure 검증
-
-초기 진단 Figure 통합은 MATLAB R2026a Update 5에서 37/37 통과했습니다. 당시 재사용한 MAT snapshot은 PSS-vs-NID2 panel보다 앞서 생성되었으며 시간 영역 trace가 없습니다. 해당 snapshot을 다시 그려도 새 sample correlation이 생기지 않으므로 현재 plot은 해당 PSS panel을 unavailable로 표시합니다. 최신 PSS time-axis 변경은 같은 MATLAB release에서 42/42 테스트를 통과했고, 새 headless quick 결과에서 만든 세 PNG를 직접 확인했으며 세 FIG도 다시 열어 저장된 sample-offset trace와 최대 marker를 확인했습니다. 전체 test, quick 결과, 정확한 MAT/PNG/FIG 경로는 [검증 안내](docs/VALIDATION.md)에 기록했습니다.
-
-## 진단 Figure 통합 전 검증 기록
-
-아래 결과는 진단 Figure 통합 전의 기존 검증 기록입니다. 2026-11-12 MATLAB R2026a Update 5에서 당시 전체 suite가 20/20 통과했으며, 구성은 core 5/5, estimation 9/9, experiment 6/6이었습니다. 당시 quick 실행에서는 각 channel/SNR 조합의 search가 2/2 성공했고, 네 estimator 모두 AWGN과 TDL-B의 10 dB에서 2/2, CDL-B의 0 dB와 10 dB에서 2/2 CRC PASS를 반환했습니다. 나머지 SNR 조합은 0/2였습니다. SNR별 2회만 수행한 smoke 결과이므로 benchmark나 안정된 통계 추정으로 해석하지 않습니다.
-
-최종 quick artifact는 다음 파일입니다. MAT profile의 `Kssb=12`, MAT/CSV의 seed와 configuration, CSV의 36개 summary row, PNG의 세 channel panel과 축 및 legend를 확인했습니다.
-
-- MAT: `results/matlab_ssb/nrssb_lgu_snr-10_to_10_n3_t2_seed20261112_20261112_160228_881.mat`
-- CSV: `results/matlab_ssb/nrssb_lgu_snr-10_to_10_n3_t2_seed20261112_20261112_160228_881.csv`
-- PNG: `results/matlab_ssb/nrssb_lgu_snr-10_to_10_n3_t2_seed20261112_20261112_160228_881.png`

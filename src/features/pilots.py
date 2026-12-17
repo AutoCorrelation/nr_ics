@@ -1,671 +1,476 @@
-"""Pilot extraction, LS channel estimation, and model input adapters for 5G NR SSB.
-
-Supports:
-- ``pilot_mode="dmrs_only"``: 144 PBCH DM-RS REs (3GPP TS 38.211 Table 7.4.3.1-1).
-- ``pilot_mode="dmrs_pss_sss"``: 398 REs combining PBCH DM-RS (144) + PSS (127)
-  + SSS (127) with equal EPRE per 3GPP TS 38.213 Section 4.1.
-
-All 3GPP resource element mappings and reference sequences are imported directly
-from :mod:`src.standard.sequences`.
-"""
+"""100% PyTorch GPU-native pilot feature adapters for 5G NR SSB channel estimation."""
 
 from __future__ import annotations
 
-from typing import Optional, Tuple, Union
+import math
+from typing import Dict, Optional, Sequence, Tuple, Union
 
-import numpy as np
 import torch
 
 from src.standard.sequences import (
-    PBCH_DMRS_LENGTH,
-    PSS_LENGTH,
-    SSB_NUM_SUBCARRIERS,
-    SSB_NUM_SYMBOLS,
-    SSS_LENGTH,
-    pbch_dmrs_indices,
+    NUM_PBCH_DMRS_RES,
+    NUM_SSB_SUBCARRIERS,
+    NUM_SSB_SYMBOLS,
+    NUM_SSS_RES,
+    gold_sequence_batch,
     pbch_dmrs_sequence,
-    pss_indices,
     pss_sequence,
-    sss_indices,
+    ssb_re_indices,
+    ssb_re_masks,
     sss_sequence,
 )
+from src.utils.device import resolve_device
 
 VALID_PILOT_MODES: Tuple[str, ...] = ("dmrs_only", "dmrs_sss", "dmrs_pss_sss")
 VALID_INPUT_REPRS: Tuple[str, ...] = ("zero_filled", "interp_2ch", "interp_mask_3ch")
-DMRS_ONLY_NUM_PILOTS: int = PBCH_DMRS_LENGTH  # 144
-DMRS_SSS_NUM_PILOTS: int = PBCH_DMRS_LENGTH + SSS_LENGTH  # 271
-DMRS_PSS_SSS_NUM_PILOTS: int = PBCH_DMRS_LENGTH + PSS_LENGTH + SSS_LENGTH  # 398
-PBCH_DMRS_NUM_RE: int = 576
-PBCH_DMRS_NUM_RBS: int = 48
+VALID_NORMALIZATIONS: Tuple[str, ...] = ("rms_only", "none")
 
-ArrayLike = Union[np.ndarray, torch.Tensor]
-
-
-def _to_numpy(arr: ArrayLike) -> np.ndarray:
-    """Convert a NumPy array or PyTorch tensor to a NumPy array without unnecessary copies."""
-    if isinstance(arr, torch.Tensor):
-        return arr.detach().cpu().numpy()
-    return np.asarray(arr)
+# Cache static (v, pilot_mode, device) index/interpolation buffers to avoid recomputation
+_STATIC_PILOT_CACHE: Dict[Tuple[int, str, str], Dict[str, torch.Tensor]] = {}
+_SSS_BASIS_CACHE: Dict[str, Tuple[torch.Tensor, torch.Tensor]] = {}
+_PSS_CACHE: Dict[Tuple[int, str], torch.Tensor] = {}
 
 
-def validate_pilot_mode(pilot_mode: str) -> str:
-    """Validate ``pilot_mode`` against supported modes."""
+def _validate_pilot_mode(pilot_mode: str) -> str:
     if pilot_mode not in VALID_PILOT_MODES:
-        raise ValueError(
-            f"Unsupported pilot_mode '{pilot_mode}'. Expected one of {VALID_PILOT_MODES}."
-        )
+        raise ValueError(f"pilot_mode must be one of {VALID_PILOT_MODES}, got {pilot_mode!r}.")
     return pilot_mode
 
 
-def validate_input_repr(input_repr: str) -> str:
-    """Validate ``input_repr`` against supported feature representations."""
+def _validate_input_repr(input_repr: str) -> str:
     if input_repr not in VALID_INPUT_REPRS:
-        raise ValueError(
-            f"Unsupported input_repr '{input_repr}'. Expected one of {VALID_INPUT_REPRS}."
-        )
+        raise ValueError(f"input_repr must be one of {VALID_INPUT_REPRS}, got {input_repr!r}.")
     return input_repr
 
 
-def channels_per_burst_for_input_repr(input_repr: str = "zero_filled") -> int:
-    """Return the number of channels per SSB burst for ``input_repr`` (2 or 3)."""
-    repr_mode = validate_input_repr(input_repr)
-    return 2 if repr_mode == "interp_2ch" else 3
+def _validate_normalize(normalize: str) -> str:
+    if normalize not in VALID_NORMALIZATIONS:
+        raise ValueError(f"normalize must be one of {VALID_NORMALIZATIONS}, got {normalize!r}.")
+    return normalize
 
 
-def num_pilots_for_mode(pilot_mode: str = "dmrs_only") -> int:
-    """Return the exact number of pilot REs for ``pilot_mode`` (144, 271, or 398)."""
-    mode = validate_pilot_mode(pilot_mode)
-    if mode == "dmrs_only":
-        return DMRS_ONLY_NUM_PILOTS
-    if mode == "dmrs_sss":
-        return DMRS_SSS_NUM_PILOTS
-    return DMRS_PSS_SSS_NUM_PILOTS
+def _get_pss_cached(nid2: int, dev: str) -> torch.Tensor:
+    key = (int(nid2), dev)
+    if key not in _PSS_CACHE:
+        _PSS_CACHE[key] = pss_sequence(nid2=int(nid2), device=dev, dtype=torch.complex64)
+    return _PSS_CACHE[key]
+
+
+def _get_sss_basis(dev: str) -> Tuple[torch.Tensor, torch.Tensor]:
+    if dev not in _SSS_BASIS_CACHE:
+        x0 = [1, 0, 0, 0, 0, 0, 0] + [0] * 120
+        x1 = [1, 0, 0, 0, 0, 0, 0] + [0] * 120
+        for i in range(120):
+            x0[i + 7] = (x0[i + 4] + x0[i]) & 1
+            x1[i + 7] = (x1[i + 1] + x1[i]) & 1
+        _SSS_BASIS_CACHE[dev] = (
+            torch.tensor(x0, device=dev, dtype=torch.float32),
+            torch.tensor(x1, device=dev, dtype=torch.float32),
+        )
+    return _SSS_BASIS_CACHE[dev]
+
+
+def _sss_sequence_batch_gpu(pci_t: torch.Tensor) -> torch.Tensor:
+    """Generate batched SSS sequences [B, 127] on GPU with zero CPU sync."""
+    dev = str(pci_t.device)
+    x0_t, x1_t = _get_sss_basis(dev)
+    nid1 = torch.div(pci_t, 3, rounding_mode="floor")
+    nid2 = pci_t % 3
+    m0 = 15 * torch.div(nid1, 112, rounding_mode="floor") + 5 * nid2
+    m1 = nid1 % 112
+    n = torch.arange(NUM_SSS_RES, device=pci_t.device, dtype=torch.int64).unsqueeze(0)
+    idx0 = (n + m0.unsqueeze(1)) % 127
+    idx1 = (n + m1.unsqueeze(1)) % 127
+    d_sss = (1.0 - 2.0 * x0_t[idx0]) * (1.0 - 2.0 * x1_t[idx1])
+    return d_sss.to(dtype=torch.complex64)
+
+
+def _pbch_dmrs_sequence_batch_gpu(
+    pci_t: torch.Tensor,
+    ssb_index_t: torch.Tensor,
+    l_max: int = 8,
+    n_hf: int = 0,
+) -> torch.Tensor:
+    """Generate batched PBCH DM-RS sequences [B, 144] on GPU with zero CPU sync."""
+    if l_max == 4:
+        i_ssb_bar = (ssb_index_t & 0x3) + 4 * int(n_hf)
+    else:
+        i_ssb_bar = ssb_index_t & 0x7
+
+    c_init = (
+        (1 << 11) * (i_ssb_bar + 1) * (torch.div(pci_t, 4, rounding_mode="floor") + 1)
+        + (1 << 6) * (i_ssb_bar + 1)
+        + (pci_t % 4)
+    )
+    c = gold_sequence_batch(
+        2 * NUM_PBCH_DMRS_RES,
+        c_init=c_init,
+        device=pci_t.device,
+        dtype=torch.float32,
+    )
+    real = (1.0 - 2.0 * c[:, 0::2]) / math.sqrt(2.0)
+    imag = (1.0 - 2.0 * c[:, 1::2]) / math.sqrt(2.0)
+    return torch.complex(real, imag).to(dtype=torch.complex64)
+
+
+def _get_static_pilot_data(v: int, pilot_mode: str, device: Union[str, torch.device]) -> Dict[str, torch.Tensor]:
+    dev_str = resolve_device(device)
+    key = (int(v) % 4, pilot_mode, dev_str)
+    if key in _STATIC_PILOT_CACHE:
+        return _STATIC_PILOT_CACHE[key]
+
+    masks = ssb_re_masks(pci=int(v) % 4, device=dev_str)
+    indices = ssb_re_indices(pci=int(v) % 4, device=dev_str)
+
+    mask_2d = masks["dmrs"].clone()
+    if pilot_mode in ("dmrs_sss", "dmrs_pss_sss"):
+        mask_2d = mask_2d | masks["sss"]
+    if pilot_mode == "dmrs_pss_sss":
+        mask_2d = mask_2d | masks["pss"]
+
+    # Frequency-first (l outer, k inner) order
+    l_idx, k_idx = torch.nonzero(mask_2d.T, as_tuple=True)
+    k_dmrs, l_dmrs = indices["dmrs"]
+    k_sss, l_sss = indices["sss"]
+    k_pss, l_pss = indices["pss"]
+
+    _STATIC_PILOT_CACHE[key] = {
+        "mask_2d": mask_2d,
+        "k_idx": k_idx,
+        "l_idx": l_idx,
+        "k_dmrs": k_dmrs,
+        "l_dmrs": l_dmrs,
+        "k_sss": k_sss,
+        "l_sss": l_sss,
+        "k_pss": k_pss,
+        "l_pss": l_pss,
+    }
+    return _STATIC_PILOT_CACHE[key]
 
 
 def get_pilot_indices(
-    pci: int,
+    pci: Union[int, torch.Tensor],
     pilot_mode: str = "dmrs_only",
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Return 0-based ``(k, l)`` indices for the selected pilot REs on the 240x4 SSB grid.
-
-    Parameters
-    ----------
-    pci : int
-        Physical-layer cell identity in ``[0, 1007]``.
-    pilot_mode : str, default ``"dmrs_only"``
-        ``"dmrs_only"`` (144 REs), ``"dmrs_sss"`` (271 REs), or ``"dmrs_pss_sss"`` (398 REs).
-
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray]
-        ``(k, l)`` int64 arrays of length 144, 271, or 398.
-    """
-    mode = validate_pilot_mode(pilot_mode)
-    k_dmrs, l_dmrs = pbch_dmrs_indices(pci)
-    if mode == "dmrs_only":
-        return k_dmrs, l_dmrs
-
-    k_sss, l_sss = sss_indices()
-    if mode == "dmrs_sss":
-        k = np.concatenate([k_dmrs, k_sss])
-        l = np.concatenate([l_dmrs, l_sss])
-        return k, l
-
-    k_pss, l_pss = pss_indices()
-    k = np.concatenate([k_dmrs, k_pss, k_sss])
-    l = np.concatenate([l_dmrs, l_pss, l_sss])
-    return k, l
+    device: Optional[Union[str, torch.device]] = None,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Return ``(k_idx, l_idx)`` 1D ``int64`` pilot coordinates in ``(l, k)`` order."""
+    _validate_pilot_mode(pilot_mode)
+    pci_int = int(pci.item()) if isinstance(pci, torch.Tensor) else int(pci)
+    dev = resolve_device(device)
+    data = _get_static_pilot_data(pci_int % 4, pilot_mode, dev)
+    return data["k_idx"], data["l_idx"]
 
 
 def get_pilot_indices_and_symbols(
-    pci: int,
-    ssb_index: int,
+    pci: Union[int, torch.Tensor],
+    ssb_index: Union[int, torch.Tensor] = 0,
     pilot_mode: str = "dmrs_only",
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return ``(k, l, x_pilots)`` for the selected pilot REs with equal EPRE.
+    device: Optional[Union[str, torch.device]] = None,
+    l_max: int = 8,
+    n_hf: int = 0,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return ``(k_idx, l_idx, pilot_symbols)`` aligned in ``(l, k)`` order on GPU."""
+    _validate_pilot_mode(pilot_mode)
+    pci_int = int(pci.item()) if isinstance(pci, torch.Tensor) else int(pci)
+    ssb_int = int(ssb_index.item()) if isinstance(ssb_index, torch.Tensor) else int(ssb_index)
+    dev = resolve_device(device)
 
-    Parameters
-    ----------
-    pci : int
-        Physical-layer cell identity in ``[0, 1007]``.
-    ssb_index : int
-        PBCH DM-RS time index ``i_bar_SSB`` in ``[0, 7]``.
-    pilot_mode : str, default ``"dmrs_only"``
-        ``"dmrs_only"`` (144 REs), ``"dmrs_sss"`` (271 REs), or ``"dmrs_pss_sss"`` (398 REs).
+    data = _get_static_pilot_data(pci_int % 4, pilot_mode, dev)
+    grid = torch.zeros((NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS), device=dev, dtype=torch.complex64)
 
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray, np.ndarray]
-        ``(k, l, x_pilots)`` where ``x_pilots`` is ``complex128`` with unit magnitude per RE.
-    """
-    mode = validate_pilot_mode(pilot_mode)
-    k_dmrs, l_dmrs = pbch_dmrs_indices(pci)
-    x_dmrs = pbch_dmrs_sequence(pci, ssb_index).astype(np.complex128)
-    if mode == "dmrs_only":
-        return k_dmrs, l_dmrs, x_dmrs
+    dmrs_syms = pbch_dmrs_sequence(
+        pci=pci_int, ssb_index=ssb_int, l_max=l_max, n_hf=n_hf, device=dev, dtype=torch.complex64
+    )
+    grid[data["k_dmrs"], data["l_dmrs"]] = dmrs_syms
 
-    k_sss, l_sss = sss_indices()
-    x_sss = sss_sequence(pci).astype(np.complex128)
-    if mode == "dmrs_sss":
-        k = np.concatenate([k_dmrs, k_sss])
-        l = np.concatenate([l_dmrs, l_sss])
-        x = np.concatenate([x_dmrs, x_sss])
-        return k, l, x
+    if pilot_mode in ("dmrs_sss", "dmrs_pss_sss"):
+        sss_syms = sss_sequence(pci=pci_int, device=dev, dtype=torch.complex64)
+        grid[data["k_sss"], data["l_sss"]] = sss_syms
 
-    k_pss, l_pss = pss_indices()
-    x_pss = pss_sequence(int(pci) % 3).astype(np.complex128)
+    if pilot_mode == "dmrs_pss_sss":
+        pss_syms = _get_pss_cached(pci_int % 3, dev)
+        grid[data["k_pss"], data["l_pss"]] = pss_syms
 
-    k = np.concatenate([k_dmrs, k_pss, k_sss])
-    l = np.concatenate([l_dmrs, l_pss, l_sss])
-    x = np.concatenate([x_dmrs, x_pss, x_sss])
-    return k, l, x
+    k_idx = data["k_idx"]
+    l_idx = data["l_idx"]
+    return k_idx, l_idx, grid[k_idx, l_idx]
 
 
-def build_pilot_mask(
-    pci: int,
-    pilot_mode: str = "dmrs_only",
-    dtype: np.dtype | type = np.float32,
-) -> np.ndarray:
-    """Build binary pilot mask of shape ``(240, 4)`` with 1.0 at pilot REs and 0.0 elsewhere."""
-    k, l = get_pilot_indices(pci, pilot_mode=pilot_mode)
-    mask = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=dtype)
-    mask[k, l] = 1
-    return mask
+def _normalize_batch_meta(
+    val: Union[int, Sequence[int], torch.Tensor],
+    batch_size: int,
+    device: torch.device,
+    name: str,
+) -> torch.Tensor:
+    if isinstance(val, int):
+        return torch.full((batch_size,), val, device=device, dtype=torch.int64)
+    if isinstance(val, torch.Tensor):
+        t = val.to(device=device, dtype=torch.int64).reshape(-1)
+    else:
+        t = torch.tensor(list(val), device=device, dtype=torch.int64).reshape(-1)
+    if t.numel() == 1 and batch_size > 1:
+        return t.expand(batch_size)
+    if t.numel() != batch_size:
+        raise ValueError(f"{name} must have length 1 or {batch_size}, got {t.numel()}.")
+    return t
 
 
-def compute_ls_pilots(
-    rx_grid: ArrayLike,
-    pci: int,
-    ssb_index: int,
-    pilot_mode: str = "dmrs_only",
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Compute LS channel estimates ``Y[k, l] / X[k, l]`` at selected pilot REs.
-
-    Parameters
-    ----------
-    rx_grid : np.ndarray | torch.Tensor
-        Complex received SSB grid of shape ``(240, 4)``.
-    pci : int
-        Physical-layer cell identity in ``[0, 1007]``.
-    ssb_index : int
-        PBCH DM-RS time index ``i_bar_SSB`` in ``[0, 7]``.
-    pilot_mode : str, default ``"dmrs_only"``
-        ``"dmrs_only"`` (144 REs) or ``"dmrs_pss_sss"`` (398 REs).
-
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray, np.ndarray]
-        ``(h_ls_vals, k, l)`` where ``h_ls_vals`` is ``complex128`` of shape ``(N_p,)``.
-    """
-    rx_np = _to_numpy(rx_grid)
-    if rx_np.shape != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
+def _reshape_rx_to_5d(rx_grid: torch.Tensor) -> Tuple[torch.Tensor, int]:
+    """Normalize rx_grid to ``[B, K, RxAnt, 240, 4]`` and return ``(rx_5d, orig_ndim)``."""
+    if rx_grid.shape[-2:] != (NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS):
         raise ValueError(
-            f"rx_grid must have shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), "
-            f"got {rx_np.shape}"
+            f"Expected trailing shape ({NUM_SSB_SUBCARRIERS}, {NUM_SSB_SYMBOLS}), got {tuple(rx_grid.shape)}."
         )
+    orig_ndim = rx_grid.ndim
+    if orig_ndim == 2:
+        return rx_grid.unsqueeze(0).unsqueeze(0).unsqueeze(0), orig_ndim
+    if orig_ndim == 3:
+        return rx_grid.unsqueeze(0).unsqueeze(0), orig_ndim
+    if orig_ndim == 4:
+        return rx_grid.unsqueeze(1), orig_ndim
+    if orig_ndim == 5:
+        return rx_grid, orig_ndim
+    raise ValueError(f"Expected 2D..5D rx_grid tensor, got {orig_ndim}D shape {tuple(rx_grid.shape)}.")
 
-    k, l, x_pilots = get_pilot_indices_and_symbols(pci, ssb_index, pilot_mode=pilot_mode)
-    h_ls_vals = rx_np[k, l].astype(np.complex128) / x_pilots
-    return h_ls_vals, k, l
+
+def _restore_shape(tensor_5d: torch.Tensor, orig_ndim: int) -> torch.Tensor:
+    if orig_ndim == 2:
+        return tensor_5d[0, 0, 0]
+    if orig_ndim == 3:
+        return tensor_5d[0, 0]
+    if orig_ndim == 4:
+        return tensor_5d[:, 0]
+    return tensor_5d
 
 
-def compute_ls_grid(
-    rx_grid: ArrayLike,
-    pci: int,
-    ssb_index: int,
+def extract_pilot_ls_grid(
+    rx_grid: torch.Tensor,
+    pci: Union[int, Sequence[int], torch.Tensor],
+    ssb_index: Union[int, Sequence[int], torch.Tensor] = 0,
     pilot_mode: str = "dmrs_only",
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Compute zero-filled complex LS grid ``(240, 4)`` and binary pilot mask ``(240, 4)``.
+    l_max: int = 8,
+    n_hf: int = 0,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Extract sparse pilot LS estimates ``y * conj(p)`` and boolean pilot mask on GPU.
 
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray]
-        - ``h_ls_grid``: ``complex128`` array of shape ``(240, 4)``, zero-filled at non-pilot REs.
-        - ``mask``: ``float32`` array of shape ``(240, 4)``, 1.0 at pilot REs and 0.0 elsewhere.
+    Supports ``[240, 4]``, ``[RxAnt, 240, 4]``, ``[B, RxAnt, 240, 4]``, and
+    ``[B, K, RxAnt, 240, 4]`` completely on ``rx_grid.device``.
     """
-    h_ls_vals, k, l = compute_ls_pilots(rx_grid, pci, ssb_index, pilot_mode=pilot_mode)
-    h_ls_grid = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.complex128)
-    h_ls_grid[k, l] = h_ls_vals
+    _validate_pilot_mode(pilot_mode)
+    rx_5d, orig_ndim = _reshape_rx_to_5d(rx_grid)
+    dev = rx_5d.device
+    batch_size = rx_5d.shape[0]
 
-    mask = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.float32)
-    mask[k, l] = 1.0
-    return h_ls_grid, mask
+    pci_t = _normalize_batch_meta(pci, batch_size, dev, "pci")
+    ssb_t = _normalize_batch_meta(ssb_index, batch_size, dev, "ssb_index")
+
+    # Build known pilot grid [B, 240, 4] on GPU
+    pilot_tx = torch.zeros(
+        (batch_size, NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS),
+        device=dev,
+        dtype=torch.complex64,
+    )
+    pilot_mask_3d = torch.zeros(
+        (batch_size, NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS),
+        device=dev,
+        dtype=torch.bool,
+    )
+
+    dmrs_all = _pbch_dmrs_sequence_batch_gpu(pci_t, ssb_t, l_max=l_max, n_hf=n_hf)  # [B, 144]
+    sss_all = _sss_sequence_batch_gpu(pci_t) if pilot_mode in ("dmrs_sss", "dmrs_pss_sss") else None
+
+    v_all = pci_t % 4
+    for v in (0, 1, 2, 3):
+        sel = torch.nonzero(v_all == v, as_tuple=True)[0]
+        if sel.numel() == 0:
+            continue
+        static = _get_static_pilot_data(v, pilot_mode, dev)
+        pilot_mask_3d[sel] = static["mask_2d"].unsqueeze(0)
+
+        k_d, l_d = static["k_dmrs"], static["l_dmrs"]
+        pilot_tx[sel.unsqueeze(1), k_d.unsqueeze(0), l_d.unsqueeze(0)] = dmrs_all[sel]
+
+        if sss_all is not None:
+            k_s, l_s = static["k_sss"], static["l_sss"]
+            pilot_tx[sel.unsqueeze(1), k_s.unsqueeze(0), l_s.unsqueeze(0)] = sss_all[sel]
+
+        if pilot_mode == "dmrs_pss_sss":
+            k_p, l_p = static["k_pss"], static["l_pss"]
+            nid2_sel = pci_t[sel] % 3
+            for nid2 in (0, 1, 2):
+                sub = sel[nid2_sel == nid2]
+                if sub.numel() == 0:
+                    continue
+                pss_seq = _get_pss_cached(nid2, str(dev))
+                pilot_tx[sub.unsqueeze(1), k_p.unsqueeze(0), l_p.unsqueeze(0)] = pss_seq.unsqueeze(0)
+
+    # y * conj(p) == y / p for unit-magnitude pilots (zero elsewhere)
+    pilot_tx_5d = pilot_tx.unsqueeze(1).unsqueeze(1)  # [B, 1, 1, 240, 4]
+    h_ls_sparse_5d = rx_5d.to(dtype=torch.complex64) * torch.conj(pilot_tx_5d)
+
+    pilot_mask_5d = pilot_mask_3d.unsqueeze(1).unsqueeze(1).expand_as(h_ls_sparse_5d)
+    return _restore_shape(h_ls_sparse_5d, orig_ndim), _restore_shape(pilot_mask_5d, orig_ndim)
 
 
-def _interp_1d_complex_with_edge_extrap(
-    k_target: np.ndarray,
-    k_pilots: np.ndarray,
-    h_pilots: np.ndarray,
-) -> np.ndarray:
-    """1D linear interpolation in frequency with nearest-pilot edge extrapolation.
+def _interp_1d_sparse_along_k(vals: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Linearly interpolate along subcarrier axis ``-1`` (length 240) from sparse mask ``[240]`` on GPU."""
+    # vals: [..., 240], mask: [240] bool with at least 1 True
+    k_pilots = torch.nonzero(mask, as_tuple=True)[0]
+    n_p = int(k_pilots.numel())
+    if n_p == 0:
+        return torch.zeros_like(vals)
+    if n_p == 1:
+        return vals[..., k_pilots[0] : k_pilots[0] + 1].expand_as(vals)
 
-    Matches :func:`src.baselines.ls._interp_1d_complex_with_edge_extrap` exactly.
-    """
-    order = np.argsort(k_pilots)
-    kp = k_pilots[order].astype(np.float64)
-    hp = h_pilots[order]
-    kt = k_target.astype(np.float64)
+    k_grid = torch.arange(vals.shape[-1], device=vals.device, dtype=torch.int64)
+    # Clamp positions outside [k_pilots[0], k_pilots[-1]] to boundary pilots
+    idx_right = torch.searchsorted(k_pilots, k_grid, right=False).clamp(0, n_p - 1)
+    idx_left = (idx_right - 1).clamp(0, n_p - 1)
+    # Where k_grid == k_pilots[idx_right], set idx_left = idx_right so weight is 0
+    on_pilot = k_grid == k_pilots[idx_right]
+    idx_left = torch.where(on_pilot, idx_right, idx_left)
 
-    re = np.interp(kt, kp, hp.real, left=float(hp[0].real), right=float(hp[-1].real))
-    im = np.interp(kt, kp, hp.imag, left=float(hp[0].imag), right=float(hp[-1].imag))
-    return re + 1j * im
+    k_left = k_pilots[idx_left]
+    k_right = k_pilots[idx_right]
+    denom = (k_right - k_left).clamp(min=1).to(dtype=torch.float32)
+    alpha = ((k_grid - k_left).to(dtype=torch.float32) / denom).to(dtype=vals.dtype)
+
+    v_left = vals[..., k_left]
+    v_right = vals[..., k_right]
+    return v_left + alpha * (v_right - v_left)
 
 
-def interpolate_ls_grid(
-    h_ls_grid: ArrayLike,
-    pci: Optional[int] = None,
-    pilot_mode: str = "dmrs_only",
-    mask: Optional[ArrayLike] = None,
-) -> np.ndarray:
-    """2D linear interpolation of pilot LS estimates across the full ``[240, 4]`` SSB grid.
+def _interpolate_sparse_grid_5d(
+    h_ls_5d: torch.Tensor,
+    pilot_mask_5d: torch.Tensor,
+    pci_t: torch.Tensor,
+    pilot_mode: str,
+) -> torch.Tensor:
+    """2D (frequency + time) GPU interpolation of sparse pilot LS grid ``[B, K, RxAnt, 240, 4]``."""
+    dev = h_ls_5d.device
+    out = torch.zeros_like(h_ls_5d)
+    v_all = pci_t % 4
 
-    Matches :func:`src.baselines.ls.estimate_ls_interp` exactly:
-    - Symbols 1 and 3: 1D frequency linear interpolation + nearest-pilot edge extrapolation.
-    - Symbol 2:
-      - ``"dmrs_only"``: independent lower/upper PBCH band frequency interpolation +
-        time-axis linear interpolation ``0.5 * (H[:, 1] + H[:, 3])`` across the central SSS gap.
-      - ``"dmrs_pss_sss"``: full-band 1D frequency linear interpolation across DM-RS + SSS.
-    - Symbol 0:
-      - ``"dmrs_only"``: time-axis extrapolation from symbol 1 (``H[:, 0] = H[:, 1]``).
-      - ``"dmrs_pss_sss"``: time-axis extrapolation from symbol 1 on outer guard bands
-        and 1D frequency linear interpolation across PSS subcarriers ``k = 56..182``.
+    for v in (0, 1, 2, 3):
+        sel = torch.nonzero(v_all == v, as_tuple=True)[0]
+        if sel.numel() == 0:
+            continue
+        mask_2d = _get_static_pilot_data(v, pilot_mode, dev)["mask_2d"]  # [240, 4]
+        sub_in = h_ls_5d[sel]  # [B_v, K, RxAnt, 240, 4]
+        sub_out = torch.empty_like(sub_in)
 
-    Operates directly on ``h_ls_grid`` (which may already be normalized via ``rms_only``
-    or ``blind_align``), preserving exact linearity and gain invariance.
-    """
-    h_np = _to_numpy(h_ls_grid).astype(np.complex128, copy=False)
-    if h_np.shape != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-        raise ValueError(
-            f"h_ls_grid must have shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), got {h_np.shape}"
-        )
+        # Interpolate symbols 1 and 3 along frequency (both have 60 DM-RS pilots across 0..239)
+        sub_out[..., :, 1] = _interp_1d_sparse_along_k(sub_in[..., :, 1], mask_2d[:, 1])
+        sub_out[..., :, 3] = _interp_1d_sparse_along_k(sub_in[..., :, 3], mask_2d[:, 3])
 
-    if pci is not None:
-        mode = validate_pilot_mode(pilot_mode)
-        k_p, l_p = get_pilot_indices(pci, pilot_mode=mode)
-    elif mask is not None:
-        m_np = _to_numpy(mask)
-        if m_np.shape != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-            raise ValueError(
-                f"mask must have shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), got {m_np.shape}"
-            )
-        k_p, l_p = np.nonzero(m_np > 0.5)
-        if np.any(l_p == 0):
-            mode = "dmrs_pss_sss"
-        elif int(np.sum(l_p == 2)) > 24:
-            mode = "dmrs_sss"
+        # Symbol 2: edges [0..47, 192..239] always have DM-RS; middle [48..191] has SSS or is time-interpolated
+        l2_freq = _interp_1d_sparse_along_k(sub_in[..., :, 2], mask_2d[:, 2])
+        if pilot_mode == "dmrs_only":
+            # Fill PBCH/zero gap [48..191] by time average of l=1 and l=3
+            l2_time = 0.5 * (sub_out[..., :, 1] + sub_out[..., :, 3])
+            l2_freq[..., 48:192] = l2_time[..., 48:192]
+        sub_out[..., :, 2] = l2_freq
+
+        # Symbol 0: has PSS [56..182] in dmrs_pss_sss, otherwise copy from nearest symbol l=1
+        if pilot_mode == "dmrs_pss_sss":
+            l0_freq = _interp_1d_sparse_along_k(sub_in[..., :, 0], mask_2d[:, 0])
+            # Blend/anchor outer subcarriers to l=1 where symbol 0 has no pilots
+            l0_freq[..., :56] = sub_out[..., :56, 1]
+            l0_freq[..., 183:] = sub_out[..., 183:, 1]
+            sub_out[..., :, 0] = l0_freq
         else:
-            mode = "dmrs_only"
-    else:
-        raise ValueError("Either pci or mask must be provided to interpolate_ls_grid.")
+            sub_out[..., :, 0] = sub_out[..., :, 1]
 
-    h_ls_p = h_np[k_p, l_p]
-    k_all = np.arange(SSB_NUM_SUBCARRIERS, dtype=np.int64)
-    h_hat = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.complex128)
+        # Enforce exact LS values at pilot locations
+        sub_mask = pilot_mask_5d[sel]
+        sub_out = torch.where(sub_mask, sub_in, sub_out)
+        out[sel] = sub_out
 
-    # 1. Symbols 1 and 3 always have full-band PBCH DM-RS (60 pilots each).
-    for sym in (1, 3):
-        sym_mask = l_p == sym
-        h_hat[:, sym] = _interp_1d_complex_with_edge_extrap(
-            k_all, k_p[sym_mask], h_ls_p[sym_mask]
-        )
-
-    # 2. Symbol 2: handle SSS gap cleanly depending on pilot_mode.
-    mask_l2 = l_p == 2
-    k_l2 = k_p[mask_l2]
-    h_l2 = h_ls_p[mask_l2]
-
-    if mode == "dmrs_only":
-        k_sss, _ = sss_indices()
-        sss_min = int(k_sss[0])
-        sss_max = int(k_sss[-1])
-
-        low_mask = k_l2 < sss_min
-        high_mask = k_l2 > sss_max
-
-        k_low_pilots = k_l2[low_mask]
-        h_low_pilots = h_l2[low_mask]
-        k_high_pilots = k_l2[high_mask]
-        h_high_pilots = h_l2[high_mask]
-
-        low_band_end = int(k_low_pilots.max()) + (4 - int(k_low_pilots.min()) % 4)
-        high_band_start = int(k_high_pilots.min()) - (int(k_high_pilots.min()) % 4)
-
-        k_low_target = np.arange(0, low_band_end, dtype=np.int64)
-        k_high_target = np.arange(high_band_start, SSB_NUM_SUBCARRIERS, dtype=np.int64)
-
-        h_hat[k_low_target, 2] = _interp_1d_complex_with_edge_extrap(
-            k_low_target, k_low_pilots, h_low_pilots
-        )
-        h_hat[k_high_target, 2] = _interp_1d_complex_with_edge_extrap(
-            k_high_target, k_high_pilots, h_high_pilots
-        )
-        h_hat[low_band_end:high_band_start, 2] = 0.5 * (
-            h_hat[low_band_end:high_band_start, 1]
-            + h_hat[low_band_end:high_band_start, 3]
-        )
-    else:
-        h_hat[:, 2] = _interp_1d_complex_with_edge_extrap(k_all, k_l2, h_l2)
-
-    # 3. Symbol 0: time-axis extrapolation (dmrs_only / dmrs_sss) or PSS + time-axis edges.
-    if mode in ("dmrs_only", "dmrs_sss"):
-        h_hat[:, 0] = h_hat[:, 1]
-    else:
-        mask_l0 = l_p == 0
-        k_l0 = k_p[mask_l0]
-        h_l0 = h_ls_p[mask_l0]
-        k_l0_min = int(k_l0.min())
-        k_l0_max = int(k_l0.max())
-
-        h_hat[:, 0] = h_hat[:, 1]
-        k_pss_span = np.arange(k_l0_min, k_l0_max + 1, dtype=np.int64)
-        h_hat[k_pss_span, 0] = _interp_1d_complex_with_edge_extrap(
-            k_pss_span, k_l0, h_l0
-        )
-
-    return h_hat
-
-
-def ls_grid_to_tensor(
-    h_ls_grid: ArrayLike,
-    mask: ArrayLike,
-    *,
-    input_repr: str = "zero_filled",
-    pci: Optional[int] = None,
-    pilot_mode: str = "dmrs_only",
-) -> np.ndarray:
-    """Pack a complex LS grid ``(240, 4)`` and binary mask ``(240, 4)`` into a float32 tensor.
-
-    Supported ``input_repr`` modes:
-    - ``"zero_filled"`` (default): ``(3, 240, 4)`` = ``[Re(H_ls), Im(H_ls), Mask]``.
-    - ``"interp_2ch"``: ``(2, 240, 4)`` = ``[Re(H_interp), Im(H_interp)]``.
-    - ``"interp_mask_3ch"``: ``(3, 240, 4)`` = ``[Re(H_interp), Im(H_interp), Mask]``.
-    """
-    repr_mode = validate_input_repr(input_repr)
-    h_np = _to_numpy(h_ls_grid)
-    m_np = _to_numpy(mask)
-    if h_np.shape != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-        raise ValueError(
-            f"h_ls_grid must have shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), got {h_np.shape}"
-        )
-    if m_np.shape != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-        raise ValueError(
-            f"mask must have shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), got {m_np.shape}"
-        )
-
-    if repr_mode == "zero_filled":
-        grid_use = h_np
-    else:
-        grid_use = interpolate_ls_grid(
-            h_np,
-            pci=pci,
-            pilot_mode=pilot_mode,
-            mask=m_np,
-        )
-
-    if repr_mode == "interp_2ch":
-        out = np.empty((2, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.float32)
-        out[0] = np.real(grid_use).astype(np.float32)
-        out[1] = np.imag(grid_use).astype(np.float32)
-        return out
-
-    out = np.empty((3, SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.float32)
-    out[0] = np.real(grid_use).astype(np.float32)
-    out[1] = np.imag(grid_use).astype(np.float32)
-    out[2] = m_np.astype(np.float32)
     return out
 
 
-def build_pilot_grid_tensor(
-    rx_grid: ArrayLike,
-    pci: int,
-    ssb_index: int,
+def build_model_inputs(
+    rx_grid: torch.Tensor,
+    pci: Union[int, Sequence[int], torch.Tensor],
+    ssb_index: Union[int, Sequence[int], torch.Tensor] = 0,
     pilot_mode: str = "dmrs_only",
     input_repr: str = "zero_filled",
-) -> np.ndarray:
-    """Build the full SSB grid feature tensor ``[2|3, 240, 4]`` (float32).
-
-    - ``input_repr="zero_filled"`` (default): ``[3, 240, 4]`` = ``[Re(H_ls), Im(H_ls), Mask]``.
-    - ``input_repr="interp_2ch"``: ``[2, 240, 4]`` = ``[Re(H_interp), Im(H_interp)]``.
-    - ``input_repr="interp_mask_3ch"``: ``[3, 240, 4]`` = ``[Re(H_interp), Im(H_interp), Mask]``.
-    """
-    h_ls_grid, mask = compute_ls_grid(rx_grid, pci, ssb_index, pilot_mode=pilot_mode)
-    return ls_grid_to_tensor(
-        h_ls_grid,
-        mask,
-        input_repr=input_repr,
-        pci=pci,
-        pilot_mode=pilot_mode,
-    )
-
-
-def _split_real_imag_grid(grid: ArrayLike) -> Tuple[np.ndarray, np.ndarray, bool]:
-    """Extract ``(real, imag, is_batched)`` from ``[3, 240, 4]``, ``[2, 240, 4]``, or complex ``[240, 4]``."""
-    arr = _to_numpy(grid)
-    if np.iscomplexobj(arr):
-        if arr.ndim == 2 and arr.shape == (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-            return np.real(arr).astype(np.float32), np.imag(arr).astype(np.float32), False
-        if arr.ndim == 3 and arr.shape[1:] == (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-            return np.real(arr).astype(np.float32), np.imag(arr).astype(np.float32), True
-        raise ValueError(
-            f"Complex grid must have shape (240, 4) or (B, 240, 4), got {arr.shape}"
-        )
-
-    if arr.ndim == 3 and arr.shape[0] in (2, 3) and arr.shape[1:] == (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-        return arr[0].astype(np.float32), arr[1].astype(np.float32), False
-    if arr.ndim == 4 and arr.shape[1] in (2, 3) and arr.shape[2:] == (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-        return arr[:, 0].astype(np.float32), arr[:, 1].astype(np.float32), True
-
-    raise ValueError(
-        "Real-valued grid must have shape (2|3, 240, 4) or (B, 2|3, 240, 4), "
-        f"got {arr.shape}"
-    )
-
-
-def to_flat_vector(
-    feature_grid: ArrayLike,
-    pci: int,
-    pilot_mode: str = "dmrs_only",
-) -> np.ndarray:
-    """Adapter for MLP / YeDNN: flatten pilot LS estimates to ``[2 * N_p]`` float32.
-
-    Produces length ``288`` for ``pilot_mode="dmrs_only"`` (144 REs) and ``796``
-    for ``pilot_mode="dmrs_pss_sss"`` (398 REs), ordered as ``[Re(H_p), Im(H_p)]``.
-    Also supports batched input ``[B, 3, 240, 4]`` -> ``[B, 2 * N_p]``.
-    """
-    k, l = get_pilot_indices(pci, pilot_mode=pilot_mode)
-    re, im, is_batched = _split_real_imag_grid(feature_grid)
-    if is_batched:
-        return np.concatenate([re[:, k, l], im[:, k, l]], axis=1).astype(np.float32)
-    return np.concatenate([re[k, l], im[k, l]], axis=0).astype(np.float32)
-
-
-def to_dmrs_compact_grid(
-    feature_grid: ArrayLike,
-    pci: int,
-) -> np.ndarray:
-    """Adapter for ReEsNet: extract compact PBCH DM-RS grid ``[2, 60, 3]`` float32.
-
-    Maps the 144 PBCH DM-RS REs on symbols ``l in {1, 2, 3}`` into a compact
-    60x3 grid indexed by ``f_idx = (k - v) // 4`` (``0..59``, where ``v = pci % 4``)
-    and ``t_idx = l - 1`` (``0..2``). The middle SSS gap on symbol ``l = 2``
-    (``f_idx in 12..47``, 36 positions) is zero-filled.
-    Also supports batched input ``[B, 3, 240, 4]`` -> ``[B, 2, 60, 3]``.
-    """
-    k_dmrs, l_dmrs = pbch_dmrs_indices(pci)
-    v = int(pci) % 4
-    f_idx = (k_dmrs - v) // 4
-    t_idx = l_dmrs - 1
-
-    re, im, is_batched = _split_real_imag_grid(feature_grid)
-    if is_batched:
-        batch = re.shape[0]
-        compact = np.zeros((batch, 2, 60, 3), dtype=np.float32)
-        compact[:, 0, f_idx, t_idx] = re[:, k_dmrs, l_dmrs]
-        compact[:, 1, f_idx, t_idx] = im[:, k_dmrs, l_dmrs]
-        return compact
-
-    compact = np.zeros((2, 60, 3), dtype=np.float32)
-    compact[0, f_idx, t_idx] = re[k_dmrs, l_dmrs]
-    compact[1, f_idx, t_idx] = im[k_dmrs, l_dmrs]
-    return compact
-
-
-def extract_pbch_576_from_grid(grid: ArrayLike) -> np.ndarray:
-    """Extract the 576 PBCH+DM-RS REs in canonical 48-RB order from ``(..., 240, 4)``.
-
-    Canonical 48-RB ordering (3GPP TS 38.211 Table 7.4.3.1-1, 12 REs per RB):
-    - Indices ``0..239``   (20 RBs, tokens  0..19): symbol ``l = 1``, ``k = 0..239``
-    - Indices ``240..287`` ( 4 RBs, tokens 20..23): symbol ``l = 2``, ``k = 0..47``
-    - Indices ``288..335`` ( 4 RBs, tokens 24..27): symbol ``l = 2``, ``k = 192..239``
-    - Indices ``336..575`` (20 RBs, tokens 28..47): symbol ``l = 3``, ``k = 0..239``
-
-    Excludes the 32 non-PBCH RBs (``l = 0`` PSS/guard and ``l = 2, k = 48..191`` SSS/guard).
-    """
-    arr = _to_numpy(grid)
-    if arr.ndim < 2 or arr.shape[-2:] != (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS):
-        raise ValueError(
-            f"grid must have trailing shape ({SSB_NUM_SUBCARRIERS}, {SSB_NUM_SYMBOLS}), "
-            f"got {arr.shape}"
-        )
-    parts = (
-        arr[..., :, 1],
-        arr[..., :48, 2],
-        arr[..., 192:, 2],
-        arr[..., :, 3],
-    )
-    return np.concatenate(parts, axis=-1)
-
-
-def scatter_pbch_576_to_grid(pbch_576: ArrayLike) -> np.ndarray:
-    """Scatter canonical 48-RB (576-RE) PBCH+DM-RS values back onto ``(..., 240, 4)``.
-
-    Accepts trailing shape ``(576,)`` or ``(576, 1)``. Non-PBCH REs (``l = 0`` and
-    ``l = 2, k = 48..191``) are strictly zero-filled.
-    """
-    arr = _to_numpy(pbch_576)
-    if arr.ndim >= 2 and arr.shape[-2:] == (PBCH_DMRS_NUM_RE, 1):
-        arr = arr[..., 0]
-    if arr.ndim < 1 or arr.shape[-1] != PBCH_DMRS_NUM_RE:
-        raise ValueError(
-            f"pbch_576 must have trailing shape ({PBCH_DMRS_NUM_RE},) or "
-            f"({PBCH_DMRS_NUM_RE}, 1), got {arr.shape}"
-        )
-    out = np.zeros((*arr.shape[:-1], SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=arr.dtype)
-    out[..., :, 1] = arr[..., 0:240]
-    out[..., :48, 2] = arr[..., 240:288]
-    out[..., 192:, 2] = arr[..., 288:336]
-    out[..., :, 3] = arr[..., 336:576]
-    return out
-
-
-def build_pbch_576_ls_1d_interp_features(
-    rx_grid: ArrayLike,
-    pci: int,
-    ssb_index: int,
-    h_true: Optional[ArrayLike] = None,
-    norm_mode: str = "rms_only",
+    normalize: str = "rms_only",
+    l_max: int = 8,
+    n_hf: int = 0,
     eps: float = 1e-8,
-) -> dict[str, object]:
-    """Build pure 576-RE PBCH+DM-RS ``LS + 1D Freq Linear Interp`` I/Q features.
-
-    Uses ``dmrs_only`` (144 PBCH DM-RS REs) strictly on symbols ``l in {1, 2, 3}``
-    with pure 1D frequency linear interpolation + nearest-pilot edge extrapolation
-    on the 48 PBCH RBs only (zero interpolation/compute on the 32 non-PBCH RBs,
-    exact 3,456 real FLOPs). Normalizes via ``rms_only`` over the 144 DM-RS pilots.
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Build GPU model input features ``[..., C, 240, 4]`` and reversible ``scale`` factor.
 
     Returns
     -------
-    dict[str, object]
-        - ``"x"``: float32 array of shape ``(2, 576, 1)`` (``[Re, Im]`` normalized).
-        - ``"y"``: float32 array of shape ``(2, 576, 1)`` (normalized ``h_true``) or ``None``.
-        - ``"scale"``: float ``rms_only`` pilot RMS amplitude scale.
-        - ``"norm_state"``: :class:`src.features.preprocessing.NormState`.
-        - ``"h_interp_576"``: complex128 array of shape ``(576,)`` unnormalized LS+1D interp.
+    features:
+        Real-valued float32 tensor with channel dimension ``C=2`` (``zero_filled``,
+        ``interp_2ch``) or ``C=3`` (``interp_mask_3ch``) inserted before ``(240, 4)``.
+    scale:
+        Float32 scale factor broadcastable to ``features`` and ``h_est`` so that
+        multiplying model output by ``scale`` reverses normalization.
     """
-    if norm_mode != "rms_only":
-        raise ValueError(
-            f"build_pbch_576_ls_1d_interp_features supports norm_mode='rms_only', got {norm_mode!r}"
-        )
-    if not np.isfinite(eps) or eps <= 0.0:
-        raise ValueError(f"eps must be positive and finite, got {eps}")
+    _validate_pilot_mode(pilot_mode)
+    _validate_input_repr(input_repr)
+    _validate_normalize(normalize)
 
-    from src.features.preprocessing import NormState
+    rx_5d, orig_ndim = _reshape_rx_to_5d(rx_grid)
+    dev = rx_5d.device
+    batch_size = rx_5d.shape[0]
+    pci_t = _normalize_batch_meta(pci, batch_size, dev, "pci")
 
-    h_ls_p, k_p, l_p = compute_ls_pilots(
-        rx_grid, pci=pci, ssb_index=ssb_index, pilot_mode="dmrs_only"
-    )
-    rms = float(np.sqrt(np.mean(np.abs(h_ls_p) ** 2)))
-    scale = max(rms, float(eps))
-    norm_state = NormState(
-        norm_mode="rms_only",
-        scale=scale,
-        omega_f=0.0,
-        dphi_t=0.0,
-        target_burst_idx=0,
-        eps=float(eps),
+    h_ls_5d, mask_5d = extract_pilot_ls_grid(
+        rx_5d,
+        pci=pci_t,
+        ssb_index=ssb_index,
+        pilot_mode=pilot_mode,
+        l_max=l_max,
+        n_hf=n_hf,
     )
 
-    k_full = np.arange(SSB_NUM_SUBCARRIERS, dtype=np.int64)
-    k_l2_lo_target = np.arange(0, 48, dtype=np.int64)
-    k_l2_hi_target = np.arange(192, SSB_NUM_SUBCARRIERS, dtype=np.int64)
+    if normalize == "rms_only":
+        # Compute RMS over pilot REs per batch sample (preserves multi-antenna & multi-burst relative scale)
+        pilot_power = (h_ls_5d.real.square() + h_ls_5d.imag.square()) * mask_5d.to(dtype=torch.float32)
+        num_pilots = mask_5d.sum(dim=(1, 2, 3, 4)).clamp(min=1).to(dtype=torch.float32)
+        rms = torch.sqrt(pilot_power.sum(dim=(1, 2, 3, 4)) / num_pilots + float(eps))
+        scale_5d = rms.view(batch_size, 1, 1, 1, 1)
+    else:
+        scale_5d = torch.ones((batch_size, 1, 1, 1, 1), device=dev, dtype=torch.float32)
 
-    m_l1 = l_p == 1
-    m_l2_lo = (l_p == 2) & (k_p < 48)
-    m_l2_hi = (l_p == 2) & (k_p >= 192)
-    m_l3 = l_p == 3
+    h_ls_norm = h_ls_5d / scale_5d
 
-    h_l1 = _interp_1d_complex_with_edge_extrap(k_full, k_p[m_l1], h_ls_p[m_l1])
-    h_l2_lo = _interp_1d_complex_with_edge_extrap(k_l2_lo_target, k_p[m_l2_lo], h_ls_p[m_l2_lo])
-    h_l2_hi = _interp_1d_complex_with_edge_extrap(k_l2_hi_target, k_p[m_l2_hi], h_ls_p[m_l2_hi])
-    h_l3 = _interp_1d_complex_with_edge_extrap(k_full, k_p[m_l3], h_ls_p[m_l3])
+    if input_repr == "zero_filled":
+        grid_feat = h_ls_norm
+        feat_5d = torch.stack((grid_feat.real, grid_feat.imag), dim=-3)
+    else:
+        grid_feat = _interpolate_sparse_grid_5d(h_ls_norm, mask_5d, pci_t, pilot_mode)
+        if input_repr == "interp_2ch":
+            feat_5d = torch.stack((grid_feat.real, grid_feat.imag), dim=-3)
+        else:  # interp_mask_3ch
+            mask_f = mask_5d.to(dtype=torch.float32)
+            feat_5d = torch.stack((grid_feat.real, grid_feat.imag, mask_f), dim=-3)
 
-    h_interp_576 = np.concatenate([h_l1, h_l2_lo, h_l2_hi, h_l3], axis=0)
-    h_interp_norm = h_interp_576 / scale
-
-    x = np.empty((2, PBCH_DMRS_NUM_RE, 1), dtype=np.float32)
-    x[0, :, 0] = h_interp_norm.real.astype(np.float32)
-    x[1, :, 0] = h_interp_norm.imag.astype(np.float32)
-
-    y: Optional[np.ndarray] = None
-    if h_true is not None:
-        h_true_576 = extract_pbch_576_from_grid(h_true).astype(np.complex128, copy=False)
-        h_true_norm = h_true_576 / scale
-        y = np.empty((2, PBCH_DMRS_NUM_RE, 1), dtype=np.float32)
-        y[0, :, 0] = h_true_norm.real.astype(np.float32)
-        y[1, :, 0] = h_true_norm.imag.astype(np.float32)
-
-    return {
-        "x": x,
-        "y": y,
-        "scale": scale,
-        "norm_state": norm_state,
-        "h_interp_576": h_interp_576,
-    }
+    # Restore leading dimensions:
+    # orig_ndim 2 -> [C, 240, 4]
+    # orig_ndim 3 -> [RxAnt, C, 240, 4]
+    # orig_ndim 4 -> [B, RxAnt, C, 240, 4]
+    # orig_ndim 5 -> [B, K, RxAnt, C, 240, 4]
+    if orig_ndim == 2:
+        return feat_5d[0, 0, 0], scale_5d[0, 0, 0]
+    if orig_ndim == 3:
+        return feat_5d[0, 0], scale_5d[0, 0]
+    if orig_ndim == 4:
+        return feat_5d[:, 0], scale_5d[:, 0]
+    return feat_5d, scale_5d
 
 
 __all__ = [
-    "DMRS_ONLY_NUM_PILOTS",
-    "DMRS_SSS_NUM_PILOTS",
-    "DMRS_PSS_SSS_NUM_PILOTS",
-    "PBCH_DMRS_NUM_RBS",
-    "PBCH_DMRS_NUM_RE",
     "VALID_INPUT_REPRS",
+    "VALID_NORMALIZATIONS",
     "VALID_PILOT_MODES",
-    "build_pbch_576_ls_1d_interp_features",
-    "build_pilot_grid_tensor",
-    "build_pilot_mask",
-    "channels_per_burst_for_input_repr",
-    "compute_ls_grid",
-    "compute_ls_pilots",
-    "extract_pbch_576_from_grid",
+    "build_model_inputs",
+    "extract_pilot_ls_grid",
     "get_pilot_indices",
     "get_pilot_indices_and_symbols",
-    "interpolate_ls_grid",
-    "ls_grid_to_tensor",
-    "num_pilots_for_mode",
-    "scatter_pbch_576_to_grid",
-    "to_dmrs_compact_grid",
-    "to_flat_vector",
-    "validate_input_repr",
-    "validate_pilot_mode",
 ]

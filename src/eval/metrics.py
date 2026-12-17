@@ -1,237 +1,255 @@
-"""Unified evaluation metrics and complexity profiling for 5G NR SSB channel estimation.
-
-Provides:
-- ``nmse_pbch`` / ``nmse_full``: linear & dB NMSE on 432 PBCH REs and all 960 SSB REs.
-- ``pbch_evm_percent``: QPSK EVM (%) against hard-sliced ideal QPSK constellation.
-- ``decode_pbch_with_ce``: MMSE equalization + 3GPP TS 38.212 Polar SCL / CRC-24C decoding.
-- ``summarize_bler_mdr``: Strict/No-Detect PSS/SSS MDR, Conditional & Overall BLER, NMSE, EVM.
-- ``profile_model_complexity``: Exact parameter count, forward MACs/FLOPs, and per-SSB latency.
-"""
+"""Pure PyTorch GPU-native evaluation metrics and PBCH decode helpers for 5G NR SSB."""
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
-import time
-from typing import Any, Iterable, Mapping
+from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple, Union
 
-import numpy as np
 import torch
-import torch.nn as nn
 
-from src.standard.bch import pbch_decode
+from src.baselines.sionna_estimators import SionnaSSBEstimatorSuite
+from src.features.pilots import _normalize_batch_meta
+from src.standard.bch import pbch_decode_batch
 from src.standard.sequences import (
-    SSB_NUM_SUBCARRIERS,
-    SSB_NUM_SYMBOLS,
-    pbch_indices,
+    NUM_PBCH_DATA_RES,
+    NUM_SSB_SUBCARRIERS,
+    NUM_SSB_SYMBOLS,
+    ssb_re_masks,
 )
+from src.utils.device import resolve_device
 
-_EPS: float = 1e-12
-_INV_SQRT2: float = 1.0 / math.sqrt(2.0)
+_INV_SQRT2 = 1.0 / math.sqrt(2.0)
 
 
-def _validate_ssb_grid(grid: np.ndarray, name: str) -> np.ndarray:
-    arr = np.asarray(grid, dtype=np.complex128)
-    expected = (SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS)
-    if arr.shape != expected:
-        raise ValueError(f"{name} must have shape {expected}, got {arr.shape}")
-    return arr
+def _normalize_4d_grid(tensor: torch.Tensor, name: str = "tensor") -> Tuple[torch.Tensor, int]:
+    """Normalize ``[240, 4]``, ``[B, 240, 4]``, or ``[B, RxAnt, 240, 4]`` to ``[B, RxAnt, 240, 4]``."""
+    if tensor.shape[-2:] != (NUM_SSB_SUBCARRIERS, NUM_SSB_SYMBOLS):
+        raise ValueError(
+            f"{name} must have trailing shape ({NUM_SSB_SUBCARRIERS}, {NUM_SSB_SYMBOLS}), "
+            f"got {tuple(tensor.shape)}."
+        )
+    orig_ndim = tensor.ndim
+    if orig_ndim == 2:
+        return tensor.unsqueeze(0).unsqueeze(0), orig_ndim
+    if orig_ndim == 3:
+        return tensor.unsqueeze(1), orig_ndim
+    if orig_ndim == 4:
+        return tensor, orig_ndim
+    raise ValueError(f"Expected 2D..4D {name} tensor, got {orig_ndim}D shape {tuple(tensor.shape)}.")
+
+
+def _compute_nmse_over_flattened(
+    h_est_flat: torch.Tensor,
+    h_true_flat: torch.Tensor,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Compute per-sample linear and dB NMSE over ``[B, RxAnt, N_RE]``."""
+    err = h_est_flat - h_true_flat
+    num = (err.real.square() + err.imag.square()).sum(dim=(-2, -1)).to(dtype=torch.float32)
+    den = (
+        (h_true_flat.real.square() + h_true_flat.imag.square())
+        .sum(dim=(-2, -1))
+        .to(dtype=torch.float32)
+        .clamp(min=1e-12)
+    )
+    nmse_lin = num / den
+    nmse_db = 10.0 * torch.log10(nmse_lin.clamp(min=1e-12))
+    return nmse_lin, nmse_db
 
 
 def nmse_pbch(
-    h_est: np.ndarray,
-    h_true: np.ndarray,
-    pci: int,
-) -> tuple[float, float]:
-    """Compute linear and dB NMSE on the 432 3GPP PBCH data REs.
+    h_est: torch.Tensor,
+    h_true: torch.Tensor,
+    pci: Union[int, Sequence[int], torch.Tensor],
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Compute linear and dB NMSE over the 432 PBCH data REs across all Rx antennas."""
+    he_4d, orig_ndim = _normalize_4d_grid(h_est, "h_est")
+    ht_4d, _ = _normalize_4d_grid(h_true, "h_true")
+    if he_4d.shape != ht_4d.shape:
+        raise ValueError(f"Shape mismatch: h_est {tuple(he_4d.shape)} vs h_true {tuple(ht_4d.shape)}.")
 
-    Parameters
-    ----------
-    h_est : np.ndarray
-        Estimated SSB channel grid of shape ``(240, 4)``.
-    h_true : np.ndarray
-        Ground-truth SSB channel grid of shape ``(240, 4)``.
-    pci : int
-        Physical-layer cell identity ``N_ID^cell`` in ``[0, 1007]``.
+    dev = he_4d.device
+    ht_4d = ht_4d.to(device=dev)
+    batch_size = he_4d.shape[0]
+    pci_t = _normalize_batch_meta(pci, batch_size, dev, "pci")
 
-    Returns
-    -------
-    tuple[float, float]
-        ``(nmse_linear, nmse_db)``.
-    """
-    he = _validate_ssb_grid(h_est, "h_est")
-    ht = _validate_ssb_grid(h_true, "h_true")
+    nmse_lin = torch.empty((batch_size,), device=dev, dtype=torch.float32)
+    nmse_db = torch.empty((batch_size,), device=dev, dtype=torch.float32)
 
-    k_pbch, l_pbch = pbch_indices(pci)
-    err = he[k_pbch, l_pbch] - ht[k_pbch, l_pbch]
-    num = float(np.sum(np.abs(err) ** 2))
-    den = float(np.sum(np.abs(ht[k_pbch, l_pbch]) ** 2))
+    v_all = pci_t % 4
+    for v in (0, 1, 2, 3):
+        sel = torch.nonzero(v_all == v, as_tuple=True)[0]
+        if sel.numel() == 0:
+            continue
+        mask = ssb_re_masks(pci=v, device=dev)["pbch"]  # [240, 4], 432 True
+        lin_v, db_v = _compute_nmse_over_flattened(he_4d[sel][:, :, mask], ht_4d[sel][:, :, mask])
+        nmse_lin[sel] = lin_v
+        nmse_db[sel] = db_v
 
-    nmse_lin = num / max(den, _EPS)
-    nmse_db = 10.0 * math.log10(max(nmse_lin, _EPS))
-    return float(nmse_lin), float(nmse_db)
+    if orig_ndim == 2:
+        return nmse_lin[0], nmse_db[0]
+    return nmse_lin, nmse_db
+
+
+def nmse_dmrs_576(
+    h_est: torch.Tensor,
+    h_true: torch.Tensor,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Compute linear and dB NMSE over the 576 PBCH + PBCH DM-RS REs across all Rx antennas."""
+    he_4d, orig_ndim = _normalize_4d_grid(h_est, "h_est")
+    ht_4d, _ = _normalize_4d_grid(h_true, "h_true")
+    if he_4d.shape != ht_4d.shape:
+        raise ValueError(f"Shape mismatch: h_est {tuple(he_4d.shape)} vs h_true {tuple(ht_4d.shape)}.")
+
+    dev = he_4d.device
+    ht_4d = ht_4d.to(device=dev)
+    masks = ssb_re_masks(pci=0, device=dev)
+    mask_576 = masks["pbch"] | masks["dmrs"]
+
+    lin, db = _compute_nmse_over_flattened(he_4d[:, :, mask_576], ht_4d[:, :, mask_576])
+    if orig_ndim == 2:
+        return lin[0], db[0]
+    return lin, db
 
 
 def nmse_full(
-    h_est: np.ndarray,
-    h_true: np.ndarray,
-) -> tuple[float, float]:
-    """Compute linear and dB NMSE across all 960 REs of the ``[240, 4]`` SSB grid.
+    h_est: torch.Tensor,
+    h_true: torch.Tensor,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Compute linear and dB NMSE over all 960 SSB REs across all Rx antennas."""
+    he_4d, orig_ndim = _normalize_4d_grid(h_est, "h_est")
+    ht_4d, _ = _normalize_4d_grid(h_true, "h_true")
+    if he_4d.shape != ht_4d.shape:
+        raise ValueError(f"Shape mismatch: h_est {tuple(he_4d.shape)} vs h_true {tuple(ht_4d.shape)}.")
 
-    Returns
-    -------
-    tuple[float, float]
-        ``(nmse_linear, nmse_db)``.
-    """
-    he = _validate_ssb_grid(h_est, "h_est")
-    ht = _validate_ssb_grid(h_true, "h_true")
-
-    err = he - ht
-    num = float(np.sum(np.abs(err) ** 2))
-    den = float(np.sum(np.abs(ht) ** 2))
-
-    nmse_lin = num / max(den, _EPS)
-    nmse_db = 10.0 * math.log10(max(nmse_lin, _EPS))
-    return float(nmse_lin), float(nmse_db)
-
-
-def nmse_pbch_dmrs_576(
-    h_est: np.ndarray,
-    h_true: np.ndarray,
-) -> tuple[float, float]:
-    """Compute linear and dB NMSE across the 576 PBCH+DM-RS REs (symbols 1, 2 outer, 3)."""
-    he = _validate_ssb_grid(h_est, "h_est")
-    ht = _validate_ssb_grid(h_true, "h_true")
-
-    err_sym1 = he[:, 1] - ht[:, 1]
-    err_sym2_lo = he[:48, 2] - ht[:48, 2]
-    err_sym2_hi = he[192:, 2] - ht[192:, 2]
-    err_sym3 = he[:, 3] - ht[:, 3]
-
-    num = float(
-        np.sum(np.abs(err_sym1) ** 2)
-        + np.sum(np.abs(err_sym2_lo) ** 2)
-        + np.sum(np.abs(err_sym2_hi) ** 2)
-        + np.sum(np.abs(err_sym3) ** 2)
+    dev = he_4d.device
+    ht_4d = ht_4d.to(device=dev)
+    b, rx_ant, _, _ = he_4d.shape
+    lin, db = _compute_nmse_over_flattened(
+        he_4d.reshape(b, rx_ant, -1),
+        ht_4d.reshape(b, rx_ant, -1),
     )
-    den = float(
-        np.sum(np.abs(ht[:, 1]) ** 2)
-        + np.sum(np.abs(ht[:48, 2]) ** 2)
-        + np.sum(np.abs(ht[192:, 2]) ** 2)
-        + np.sum(np.abs(ht[:, 3]) ** 2)
-    )
-    nmse_lin = num / max(den, _EPS)
-    nmse_db = 10.0 * math.log10(max(nmse_lin, _EPS))
-    return float(nmse_lin), float(nmse_db)
+    if orig_ndim == 2:
+        return lin[0], db[0]
+    return lin, db
 
 
-def pbch_evm_percent(eq_symbols: np.ndarray) -> float:
-    """Compute QPSK EVM (%) against hard-sliced ideal QPSK ``(±1 ± j) / sqrt(2)``."""
-    sym = np.asarray(eq_symbols, dtype=np.complex128).ravel()
-    if sym.size == 0:
-        raise ValueError("eq_symbols must not be empty")
+def pbch_evm_percent(eq_symbols: torch.Tensor) -> torch.Tensor:
+    """Compute QPSK EVM (%) against hard-sliced ``(±1 ± j) / sqrt(2)`` constellation."""
+    if eq_symbols.ndim not in (1, 2) or eq_symbols.shape[-1] != NUM_PBCH_DATA_RES:
+        raise ValueError(
+            f"eq_symbols must have shape [{NUM_PBCH_DATA_RES}] or [B, {NUM_PBCH_DATA_RES}], "
+            f"got {tuple(eq_symbols.shape)}."
+        )
+    single = eq_symbols.ndim == 1
+    syms = eq_symbols.unsqueeze(0) if single else eq_symbols
 
-    ref_re = np.where(sym.real >= 0.0, 1.0, -1.0)
-    ref_im = np.where(sym.imag >= 0.0, 1.0, -1.0)
-    ref = _INV_SQRT2 * (ref_re + 1j * ref_im)
+    ref_re = torch.where(syms.real >= 0.0, 1.0, -1.0) * _INV_SQRT2
+    ref_im = torch.where(syms.imag >= 0.0, 1.0, -1.0) * _INV_SQRT2
+    ref = torch.complex(ref_re, ref_im).to(dtype=syms.dtype)
 
-    err_power = float(np.mean(np.abs(sym - ref) ** 2))
-    ref_power = float(np.mean(np.abs(ref) ** 2))
-    return float(100.0 * math.sqrt(err_power / max(ref_power, _EPS)))
+    err = syms - ref
+    err_pow = (err.real.square() + err.imag.square()).mean(dim=-1).to(dtype=torch.float32)
+    ref_pow = (ref.real.square() + ref.imag.square()).mean(dim=-1).to(dtype=torch.float32).clamp(min=1e-12)
+    evm_pct = 100.0 * torch.sqrt(err_pow / ref_pow)
+    return evm_pct[0] if single else evm_pct
+
+
+@lru_cache(maxsize=8)
+def _get_cached_equalizer_suite(device: str) -> SionnaSSBEstimatorSuite:
+    return SionnaSSBEstimatorSuite(device=device)
 
 
 def decode_pbch_with_ce(
-    rx_grid: np.ndarray,
-    h_est: np.ndarray,
-    pci: int,
-    ssb_index: int,
-    noise_var: float,
+    rx_grid: torch.Tensor,
+    h_est: torch.Tensor,
+    pci: Union[int, Sequence[int], torch.Tensor],
+    ssb_index: Union[int, Sequence[int], torch.Tensor],
+    noise_var: Union[float, torch.Tensor],
+    err_var: Optional[torch.Tensor] = None,
     l_max: int = 8,
     list_size: int = 8,
-) -> dict[str, Any]:
-    """Equalize 432 PBCH REs with MMSE and decode via 3GPP Polar SCL + CRC-24C.
+    *,
+    pilot_mode: str = "dmrs_only",
+    estimator_suite: Optional[SionnaSSBEstimatorSuite] = None,
+) -> Dict[str, torch.Tensor]:
+    """Equalize 432 PBCH REs via Sionna SIMO LMMSEEqualizer and decode via GPU Polar SCL."""
+    rx_4d, _ = _normalize_4d_grid(rx_grid, "rx_grid")
+    h_4d, _ = _normalize_4d_grid(h_est, "h_est")
+    if rx_4d.shape != h_4d.shape:
+        raise ValueError(f"rx_grid {tuple(rx_4d.shape)} and h_est {tuple(h_4d.shape)} shape mismatch.")
 
-    Parameters
-    ----------
-    rx_grid : np.ndarray
-        Received ``(240, 4)`` complex SSB resource grid.
-    h_est : np.ndarray
-        Estimated ``(240, 4)`` complex SSB channel grid.
-    pci : int
-        Physical-layer cell identity in ``[0, 1007]``.
-    ssb_index : int
-        SS/PBCH block index (used to derive PBCH scrambling phase ``v``).
-    noise_var : float
-        Complex AWGN variance ``sigma_n^2`` per RE.
-    l_max : int, default 8
-        Maximum candidate SSBs per half-frame (4, 8, or 64).
-    list_size : int, default 8
-        Polar SCL decoder list size.
+    dev = rx_4d.device
+    h_4d = h_4d.to(device=dev, dtype=torch.complex64)
+    rx_4d = rx_4d.to(dtype=torch.complex64)
 
-    Returns
-    -------
-    dict[str, Any]
-        Dictionary with keys ``crc_ok``, ``block_error``, ``evm_percent``,
-        ``mib``, ``sfn_lsb``, and ``hrf``.
-    """
-    rx = _validate_ssb_grid(rx_grid, "rx_grid")
-    he = _validate_ssb_grid(h_est, "h_est")
+    if err_var is None:
+        e_4d = torch.zeros(h_4d.shape, device=dev, dtype=torch.float32)
+    else:
+        e_4d, _ = _normalize_4d_grid(err_var, "err_var")
+        e_4d = e_4d.to(device=dev, dtype=torch.float32)
 
-    k_pbch, l_pbch = pbch_indices(pci)
-    y_pbch = rx[k_pbch, l_pbch]
-    h_pbch = he[k_pbch, l_pbch]
+    batch_size = rx_4d.shape[0]
+    pci_t = _normalize_batch_meta(pci, batch_size, dev, "pci")
+    ssb_t = _normalize_batch_meta(ssb_index, batch_size, dev, "ssb_index")
 
-    nv = max(float(noise_var), _EPS)
-    h_pow = np.abs(h_pbch) ** 2
-
-    # MMSE equalization on 432 PBCH REs
-    eq_symbols = (np.conj(h_pbch) * y_pbch) / (h_pow + nv)
-    nv_eff = nv / np.maximum(h_pow, _EPS)
-
-    v = (int(ssb_index) % 4) if int(l_max) == 4 else (int(ssb_index) % 8)
-    dec = pbch_decode(
-        rx_symbols=eq_symbols,
-        pci=int(pci),
-        v=v,
-        l_max=int(l_max),
-        noise_var=nv_eff,
-        list_size=int(list_size),
+    suite = estimator_suite if estimator_suite is not None else _get_cached_equalizer_suite(resolve_device(dev))
+    eq_syms, no_eff = suite.equalize_pbch(
+        rx_4d,
+        h_4d,
+        e_4d,
+        pci_t,
+        noise_var=noise_var,
+        pilot_mode=pilot_mode,
     )
+    evm_pct = pbch_evm_percent(eq_syms)
 
+    payload_out = torch.empty((batch_size, 32), device=dev, dtype=torch.int64)
+    crc_out = torch.empty((batch_size,), device=dev, dtype=torch.bool)
+
+    unique_pcis = torch.unique(pci_t).tolist()
+    for pci_val in unique_pcis:
+        sel = torch.nonzero(pci_t == int(pci_val), as_tuple=True)[0]
+        p_hat, c_ok = pbch_decode_batch(
+            eq_syms[sel],
+            pci=int(pci_val),
+            ssb_index=ssb_t[sel],
+            l_max=int(l_max),
+            noise_var=no_eff[sel],
+            list_size=int(list_size),
+            device=dev,
+        )
+        payload_out[sel] = p_hat
+        crc_out[sel] = c_ok
+
+    sfn_lsb = (
+        (payload_out[:, 24] << 3)
+        | (payload_out[:, 25] << 2)
+        | (payload_out[:, 26] << 1)
+        | payload_out[:, 27]
+    )
     return {
-        "crc_ok": bool(dec.crc_ok),
-        "block_error": 0 if dec.crc_ok else 1,
-        "evm_percent": pbch_evm_percent(eq_symbols),
-        "mib": dec.mib,
-        "sfn_lsb": int(dec.sfn_lsb),
-        "hrf": int(dec.hrf),
+        "crc_ok": crc_out,
+        "block_error": ~crc_out,
+        "evm_percent": evm_pct,
+        "mib": payload_out[:, :24],
+        "sfn_lsb": sfn_lsb,
+        "hrf": payload_out[:, 28],
+        "payload_bits": payload_out,
+        "eq_symbols": eq_syms,
+        "no_eff": no_eff,
     }
 
 
-def _finite_mean(values: list[float]) -> float:
-    finite = [v for v in values if math.isfinite(v)]
-    if not finite:
+def _finite_mean(values: Sequence[float]) -> float:
+    arr = [float(v) for v in values if v is not None and math.isfinite(float(v))]
+    if not arr:
         return float("nan")
-    return float(np.mean(finite))
+    return float(sum(arr) / len(arr))
 
 
-def summarize_bler_mdr(records: Iterable[Mapping[str, Any]]) -> dict[str, float | int]:
-    """Aggregate trial records into PSS/SSS MDR, Conditional/Overall BLER, NMSE, and EVM.
-
-    Parameters
-    ----------
-    records : Iterable[Mapping[str, Any]]
-        Per-trial dictionaries containing detection, PCI match, block error / CRC status,
-        and optional NMSE / EVM fields.
-
-    Returns
-    -------
-    dict[str, float | int]
-        Summary dictionary with keys:
-        ``n_trials``, ``n_detected``, ``n_correct_pci``,
-        ``pss_sss_mdr_strict_pct``, ``pss_sss_mdr_nodetect_pct``,
-        ``conditional_bler_pct``, ``overall_bler_pct``,
-        ``mean_nmse_pbch_db``, ``mean_nmse_full_db``, ``mean_evm_pct``.
-    """
+def summarize_bler_mdr(records: Iterable[Mapping[str, Any]]) -> Dict[str, Union[float, int]]:
+    """Aggregate per-trial evaluation records into BLER, MDR, NMSE, and EVM summary."""
     rec_list = list(records)
     n_trials = len(rec_list)
     if n_trials == 0:
@@ -244,281 +262,84 @@ def summarize_bler_mdr(records: Iterable[Mapping[str, Any]]) -> dict[str, float 
             "conditional_bler_pct": float("nan"),
             "overall_bler_pct": float("nan"),
             "mean_nmse_pbch_db": float("nan"),
+            "mean_nmse_dmrs_db": float("nan"),
             "mean_nmse_full_db": float("nan"),
             "mean_evm_pct": float("nan"),
         }
 
     n_detected = 0
     n_correct_pci = 0
-    n_crc_pass = 0
-    det_block_errors: list[int] = []
-    nmse_pbch_dbs: list[float] = []
-    nmse_full_dbs: list[float] = []
-    evm_pcts: list[float] = []
+    n_err_detected = 0
+    n_crc_ok_detected = 0
 
-    for r in rec_list:
-        if "detected" in r:
-            detected = bool(r["detected"])
-        elif "sync_ok" in r:
-            detected = bool(r["sync_ok"])
-        else:
-            detected = True
+    nmse_pbch_vals = []
+    nmse_dmrs_vals = []
+    nmse_full_vals = []
+    evm_vals = []
 
-        if "pci_match" in r:
-            pci_ok = bool(r["pci_match"]) and detected
-        elif "correct_pci" in r:
-            pci_ok = bool(r["correct_pci"]) and detected
+    for rec in rec_list:
+        detected = bool(rec.get("cell_detected", True))
+        if "pci_correct" in rec and rec["pci_correct"] is not None:
+            pci_ok = bool(rec["pci_correct"]) and detected
+        elif "target_pci" in rec and rec["target_pci"] is not None and "detected_pci" in rec and rec["detected_pci"] is not None:
+            pci_ok = detected and (int(rec["detected_pci"]) == int(rec["target_pci"]))
         else:
             pci_ok = detected
 
-        if "block_error" in r:
-            blk_err = 1 if int(r["block_error"]) != 0 else 0
-        elif "crc_ok" in r:
-            blk_err = 0 if bool(r["crc_ok"]) else 1
+        if "crc_ok" in rec and rec["crc_ok"] is not None:
+            crc_ok = bool(rec["crc_ok"])
+        elif "block_error" in rec and rec["block_error"] is not None:
+            crc_ok = not bool(rec["block_error"])
         else:
-            blk_err = 1
+            crc_ok = False
 
         if detected:
             n_detected += 1
-            det_block_errors.append(blk_err)
-            if blk_err == 0:
-                n_crc_pass += 1
+            if crc_ok:
+                n_crc_ok_detected += 1
+            else:
+                n_err_detected += 1
         if pci_ok:
             n_correct_pci += 1
 
-        if "nmse_pbch_db" in r and r["nmse_pbch_db"] is not None:
-            nmse_pbch_dbs.append(float(r["nmse_pbch_db"]))
-        if "nmse_full_db" in r and r["nmse_full_db"] is not None:
-            nmse_full_dbs.append(float(r["nmse_full_db"]))
+        if "nmse_pbch_db" in rec and rec["nmse_pbch_db"] is not None:
+            nmse_pbch_vals.append(float(rec["nmse_pbch_db"]))
+        if "nmse_dmrs_db" in rec and rec["nmse_dmrs_db"] is not None:
+            nmse_dmrs_vals.append(float(rec["nmse_dmrs_db"]))
+        if "nmse_full_db" in rec and rec["nmse_full_db"] is not None:
+            nmse_full_vals.append(float(rec["nmse_full_db"]))
 
-        evm_val = r.get("evm_percent", r.get("evm_pct"))
-        if evm_val is not None and detected:
-            evm_pcts.append(float(evm_val))
+        evm_val = rec.get("evm_pct", rec.get("evm_percent"))
+        if evm_val is not None:
+            evm_vals.append(float(evm_val))
 
-    pss_sss_mdr_strict_pct = 100.0 * (1.0 - n_correct_pci / n_trials)
-    pss_sss_mdr_nodetect_pct = 100.0 * (1.0 - n_detected / n_trials)
+    pss_sss_mdr_strict_pct = 100.0 * (1.0 - (n_correct_pci / n_trials))
+    pss_sss_mdr_nodetect_pct = 100.0 * (1.0 - (n_detected / n_trials))
     conditional_bler_pct = (
-        100.0 * float(np.mean(det_block_errors)) if n_detected > 0 else float("nan")
+        100.0 * (n_err_detected / n_detected) if n_detected > 0 else float("nan")
     )
-    overall_bler_pct = 100.0 * (1.0 - n_crc_pass / n_trials)
+    overall_bler_pct = 100.0 * ((n_trials - n_crc_ok_detected) / n_trials)
 
     return {
-        "n_trials": n_trials,
-        "n_detected": n_detected,
-        "n_correct_pci": n_correct_pci,
+        "n_trials": int(n_trials),
+        "n_detected": int(n_detected),
+        "n_correct_pci": int(n_correct_pci),
         "pss_sss_mdr_strict_pct": float(pss_sss_mdr_strict_pct),
         "pss_sss_mdr_nodetect_pct": float(pss_sss_mdr_nodetect_pct),
         "conditional_bler_pct": float(conditional_bler_pct),
         "overall_bler_pct": float(overall_bler_pct),
-        "mean_nmse_pbch_db": _finite_mean(nmse_pbch_dbs),
-        "mean_nmse_full_db": _finite_mean(nmse_full_dbs),
-        "mean_evm_pct": _finite_mean(evm_pcts),
-    }
-
-
-def profile_model_complexity(
-    model: nn.Module,
-    input_shape: tuple[int, ...],
-    device: str = "cpu",
-    warmup: int = 3,
-    runs: int = 10,
-    forward_kwargs: Mapping[str, Any] | None = None,
-) -> dict[str, int | float]:
-    """Profile exact parameter count, forward MACs/FLOPs, and per-SSB inference latency.
-
-    Counts MACs via forward hooks on ``nn.Conv2d``, ``nn.ConvTranspose2d``,
-    ``nn.Linear``, ``nn.MultiheadAttention``, and custom ``MultiHeadSelfAttention``
-    (exact ``QK^T`` + ``Attn@V`` matmul MACs without double-counting ``qkv``/``proj``).
-    Reports per-SSB MACs, attention MACs, FLOPs (``2 * macs``), and mean latency in ms.
-
-    Parameters
-    ----------
-    model : torch.nn.Module
-        PyTorch model to profile.
-    input_shape : tuple[int, ...]
-        Input tensor shape including leading batch dimension (e.g. ``(1, 2, 576, 1)``).
-    device : str, default "cpu"
-        Target execution device (``"cpu"`` or ``"cuda"``).
-    warmup : int, default 3
-        Number of warmup forward passes before timing.
-    runs : int, default 10
-        Number of timed forward passes.
-    forward_kwargs : Mapping[str, Any] | None, optional
-        Optional keyword arguments passed to ``model(dummy, **kw)`` (e.g.,
-        ``{"channel_params": torch.zeros(1, 3)}``). Tensor values are moved
-        to ``device`` automatically.
-
-    Returns
-    -------
-    dict[str, int | float]
-        Dictionary with keys ``params``, ``macs``, ``attn_macs``, ``flops``,
-        ``attn_flops``, and ``latency_ms``.
-    """
-    if len(input_shape) == 0 or any(int(d) <= 0 for d in input_shape):
-        raise ValueError(f"input_shape must have positive dimensions, got {input_shape}")
-    if runs < 1:
-        raise ValueError(f"runs must be >= 1, got {runs}")
-    if warmup < 0:
-        raise ValueError(f"warmup must be >= 0, got {warmup}")
-
-    from src.models.ce_vit import MultiHeadSelfAttention
-
-    target_device = torch.device(device)
-    was_training = model.training
-    model.to(target_device)
-    model.eval()
-
-    params = int(sum(p.numel() for p in model.parameters()))
-    batch_size = max(int(input_shape[0]), 1)
-
-    kw_device: dict[str, Any] = {}
-    if forward_kwargs:
-        for k, v in forward_kwargs.items():
-            kw_device[k] = v.to(target_device) if isinstance(v, torch.Tensor) else v
-
-    # Identify out_proj Linear children of MultiheadAttention to avoid double counting
-    mha_out_projs: set[int] = set()
-    for mod in model.modules():
-        if isinstance(mod, nn.MultiheadAttention) and hasattr(mod, "out_proj"):
-            mha_out_projs.add(id(mod.out_proj))
-
-    total_macs = 0
-    attn_macs_total = 0
-    handles: list[torch.utils.hooks.RemovableHandle] = []
-
-    def _conv2d_hook(mod: nn.Conv2d, _inp: tuple[Any, ...], out: torch.Tensor) -> None:
-        nonlocal total_macs
-        if not isinstance(out, torch.Tensor):
-            return
-        b, c_out, h_out, w_out = out.shape
-        k_h, k_w = mod.kernel_size
-        kernel_ops = (mod.in_channels // mod.groups) * k_h * k_w
-        total_macs += int(b * c_out * h_out * w_out * kernel_ops)
-
-    def _conv_transpose2d_hook(
-        mod: nn.ConvTranspose2d, inp: tuple[Any, ...], _out: torch.Tensor
-    ) -> None:
-        nonlocal total_macs
-        if not inp or not isinstance(inp[0], torch.Tensor):
-            return
-        x = inp[0]
-        b, c_in, h_in, w_in = x.shape
-        k_h, k_w = mod.kernel_size
-        kernel_ops = (mod.out_channels // mod.groups) * k_h * k_w
-        total_macs += int(b * c_in * h_in * w_in * kernel_ops)
-
-    def _linear_hook(mod: nn.Linear, _inp: tuple[Any, ...], out: torch.Tensor) -> None:
-        nonlocal total_macs
-        if id(mod) in mha_out_projs or not isinstance(out, torch.Tensor):
-            return
-        num_vectors = out.numel() // mod.out_features
-        total_macs += int(num_vectors * mod.in_features * mod.out_features)
-
-    def _mha_hook(
-        mod: nn.MultiheadAttention, inp: tuple[Any, ...], _out: Any
-    ) -> None:
-        nonlocal total_macs, attn_macs_total
-        if len(inp) < 3 or not isinstance(inp[0], torch.Tensor):
-            return
-        q, k, _v = inp[0], inp[1], inp[2]
-        if q.ndim != 3 or k.ndim != 3:
-            return
-        if mod.batch_first:
-            b, l_len, e_dim = q.shape
-            s_len = k.shape[1]
-        else:
-            l_len, b, e_dim = q.shape
-            s_len = k.shape[0]
-        kdim = mod.kdim if mod.kdim is not None else e_dim
-        vdim = mod.vdim if mod.vdim is not None else e_dim
-        # Q, K, V projections + QK^T + Attn@V + output projection
-        proj_macs = b * (l_len * e_dim * e_dim + s_len * kdim * e_dim + s_len * vdim * e_dim)
-        attn_macs = b * (2 * l_len * s_len * e_dim)
-        out_proj_macs = b * l_len * e_dim * e_dim
-        total_macs += int(proj_macs + attn_macs + out_proj_macs)
-        attn_macs_total += int(attn_macs)
-
-    def _custom_mhsa_hook(
-        _mod: MultiHeadSelfAttention, inp: tuple[Any, ...], _out: Any
-    ) -> None:
-        nonlocal total_macs, attn_macs_total
-        if not inp or not isinstance(inp[0], torch.Tensor):
-            return
-        x = inp[0]
-        if x.ndim != 3:
-            return
-        b, seq_len, dim = x.shape
-        # qkv and proj nn.Linear children are counted by _linear_hook;
-        # add exact QK^T + Attn@V matmul MACs: 2 * B * H * S^2 * d_k = 2 * B * S^2 * d_model.
-        am = int(2 * b * seq_len * seq_len * dim)
-        total_macs += am
-        attn_macs_total += am
-
-    try:
-        for mod in model.modules():
-            if isinstance(mod, nn.Conv2d):
-                handles.append(mod.register_forward_hook(_conv2d_hook))
-            elif isinstance(mod, nn.ConvTranspose2d):
-                handles.append(mod.register_forward_hook(_conv_transpose2d_hook))
-            elif isinstance(mod, nn.Linear):
-                handles.append(mod.register_forward_hook(_linear_hook))
-            elif isinstance(mod, nn.MultiheadAttention):
-                handles.append(mod.register_forward_hook(_mha_hook))
-            elif isinstance(mod, MultiHeadSelfAttention):
-                handles.append(mod.register_forward_hook(_custom_mhsa_hook))
-
-        dummy = torch.zeros(input_shape, dtype=torch.float32, device=target_device)
-
-        with torch.no_grad():
-            # Single pass to accumulate MACs
-            _ = model(dummy, **kw_device)
-
-        per_ssb_macs = int(round(total_macs / batch_size))
-        per_ssb_attn_macs = int(round(attn_macs_total / batch_size))
-        per_ssb_flops = int(2 * per_ssb_macs)
-        per_ssb_attn_flops = int(2 * per_ssb_attn_macs)
-
-        # Remove hooks before latency measurement so hook overhead is excluded
-        for h in handles:
-            h.remove()
-        handles.clear()
-
-        use_cuda = target_device.type == "cuda"
-        with torch.no_grad():
-            for _ in range(warmup):
-                _ = model(dummy, **kw_device)
-            if use_cuda:
-                torch.cuda.synchronize(target_device)
-
-            t0 = time.perf_counter()
-            for _ in range(runs):
-                _ = model(dummy, **kw_device)
-            if use_cuda:
-                torch.cuda.synchronize(target_device)
-            elapsed_s = time.perf_counter() - t0
-
-        latency_ms = float((elapsed_s / runs) * 1000.0 / batch_size)
-    finally:
-        for h in handles:
-            h.remove()
-        model.train(was_training)
-
-    return {
-        "params": params,
-        "macs": per_ssb_macs,
-        "attn_macs": per_ssb_attn_macs,
-        "flops": per_ssb_flops,
-        "attn_flops": per_ssb_attn_flops,
-        "latency_ms": latency_ms,
+        "mean_nmse_pbch_db": _finite_mean(nmse_pbch_vals),
+        "mean_nmse_dmrs_db": _finite_mean(nmse_dmrs_vals),
+        "mean_nmse_full_db": _finite_mean(nmse_full_vals),
+        "mean_evm_pct": _finite_mean(evm_vals),
     }
 
 
 __all__ = [
-    "nmse_pbch",
-    "nmse_pbch_dmrs_576",
-    "nmse_full",
-    "pbch_evm_percent",
     "decode_pbch_with_ce",
+    "nmse_dmrs_576",
+    "nmse_full",
+    "nmse_pbch",
+    "pbch_evm_percent",
     "summarize_bler_mdr",
-    "profile_model_complexity",
 ]
