@@ -84,11 +84,17 @@ class MLPMixer(nn.Module):
         token_mlp_dim: int = 128,
         channel_mlp_dim: int = 256,
         dropout: float = 0.0,
+        out_grid_freq: int | None = None,
+        out_grid_time: int | None = None,
     ) -> None:
         super().__init__()
         if in_channels <= 0:
             raise ValueError(f"in_channels must be positive, got {in_channels}")
         patch_f, patch_t = int(patch_size[0]), int(patch_size[1])
+        if grid_freq <= 0 or grid_time <= 0 or patch_f <= 0 or patch_t <= 0:
+            raise ValueError(
+                f"grid ({grid_freq}, {grid_time}) and patch_size {patch_size} must be positive"
+            )
         if grid_freq % patch_f != 0 or grid_time % patch_t != 0:
             raise ValueError(
                 f"patch_size {patch_size} must divide grid ({grid_freq}, {grid_time})"
@@ -104,6 +110,23 @@ class MLPMixer(nn.Module):
         self.num_patches_f = self.grid_freq // patch_f
         self.num_patches_t = self.grid_time // patch_t
         self.num_patches = self.num_patches_f * self.num_patches_t
+        self.out_grid_freq = self.grid_freq if out_grid_freq is None else int(out_grid_freq)
+        self.out_grid_time = self.grid_time if out_grid_time is None else int(out_grid_time)
+        if self.out_grid_freq <= 0 or self.out_grid_time <= 0:
+            raise ValueError(
+                f"out_grid_freq and out_grid_time must be positive, "
+                f"got ({self.out_grid_freq}, {self.out_grid_time})"
+            )
+        if (
+            self.out_grid_freq % self.num_patches_f != 0
+            or self.out_grid_time % self.num_patches_t != 0
+        ):
+            raise ValueError(
+                f"(out_grid_freq, out_grid_time) ({self.out_grid_freq}, {self.out_grid_time}) "
+                f"must be divisible by num_patches ({self.num_patches_f}, {self.num_patches_t})"
+            )
+        self.out_patch_f = self.out_grid_freq // self.num_patches_f
+        self.out_patch_t = self.out_grid_time // self.num_patches_t
         self.d_model = int(d_model)
         self.num_layers = int(num_layers)
         self.token_mlp_dim = int(token_mlp_dim)
@@ -111,7 +134,7 @@ class MLPMixer(nn.Module):
         self.dropout = float(dropout)
 
         patch_in_dim = self.in_channels * patch_f * patch_t
-        patch_out_dim = 2 * patch_f * patch_t
+        patch_out_dim = 2 * self.out_patch_f * self.out_patch_t
 
         self.input_proj = nn.Linear(patch_in_dim, self.d_model)
         self.mixer_blocks = nn.ModuleList(
@@ -139,13 +162,18 @@ class MLPMixer(nn.Module):
         return x.reshape(bsz, self.num_patches, ch * self.patch_f * self.patch_t)
 
     def _unpatchify(self, tokens: torch.Tensor) -> torch.Tensor:
-        """Restore ``[B, num_patches, 2 * p_f * p_t]`` -> ``[B, 2, F, T]``."""
+        """Restore ``[B, num_patches, 2 * out_p_f * out_p_t]`` -> ``[B, 2, out_F, out_T]``."""
         bsz = tokens.shape[0]
         x = tokens.reshape(
-            bsz, self.num_patches_f, self.num_patches_t, 2, self.patch_f, self.patch_t
+            bsz,
+            self.num_patches_f,
+            self.num_patches_t,
+            2,
+            self.out_patch_f,
+            self.out_patch_t,
         )
         x = x.permute(0, 3, 1, 4, 2, 5).contiguous()
-        return x.reshape(bsz, 2, self.grid_freq, self.grid_time)
+        return x.reshape(bsz, 2, self.out_grid_freq, self.out_grid_time)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if (

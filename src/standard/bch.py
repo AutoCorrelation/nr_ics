@@ -490,6 +490,15 @@ def pbch_descramble_llr(llr: np.ndarray, pci: int, v: int) -> np.ndarray:
     return llr_arr * sign
 
 
+def _validate_list_size(list_size: int) -> int:
+    if isinstance(list_size, bool) or not isinstance(list_size, (int, np.integer)):
+        raise TypeError(f"list_size must be an integer, got {type(list_size).__name__}")
+    ls = int(list_size)
+    if ls < 1 or (ls & (ls - 1)) != 0:
+        raise ValueError(f"list_size must be a positive power of 2, got {ls}")
+    return ls
+
+
 def bch_polar_derate_match(llr_864: np.ndarray) -> np.ndarray:
     """De-rate-match 864 BCH LLRs to 512 mother-code Polar LLRs (TS 38.212 Sec. 5.4.1)."""
     llr_arr = np.asarray(llr_864, dtype=np.float64)
@@ -505,6 +514,23 @@ def bch_polar_derate_match(llr_864: np.ndarray) -> np.ndarray:
     return d_llr
 
 
+def bch_polar_derate_match_batch(llr_864_batch: np.ndarray) -> np.ndarray:
+    """Vectorized de-rate-matching for a batch of ``[B, 864]`` BCH LLRs to ``[B, 512]``."""
+    arr = np.asarray(llr_864_batch, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] != BCH_E:
+        raise ValueError(f"llr_864_batch must have shape (B, {BCH_E}), got {arr.shape}")
+
+    b_total = arr.shape[0]
+    y_llr = np.empty((b_total, BCH_POLAR_N), dtype=np.float64)
+    # 864 = 512 + 352 repetition under TS 38.212 Sec. 5.4.1.2
+    y_llr[:, :352] = arr[:, :352] + arr[:, 512:]
+    y_llr[:, 352:] = arr[:, 352:512]
+
+    d_llr = np.empty((b_total, BCH_POLAR_N), dtype=np.float64)
+    d_llr[:, _BCH_IND_SUB] = y_llr
+    return d_llr
+
+
 def bch_polar_decode(llr_864: np.ndarray, list_size: int = 8) -> tuple[np.ndarray, bool]:
     """Decode 864 BCH LLRs (3GPP convention ``log(P(b=0)/P(b=1))``) using Polar SCL + CRC24C.
 
@@ -514,11 +540,7 @@ def bch_polar_decode(llr_864: np.ndarray, list_size: int = 8) -> tuple[np.ndarra
         ``(a_hat, crc_ok)`` where ``a_hat`` is the 32-bit recovered scrambled payload
         and ``crc_ok`` indicates whether CRC24C passed.
     """
-    if isinstance(list_size, bool) or not isinstance(list_size, (int, np.integer)):
-        raise TypeError(f"list_size must be an integer, got {type(list_size).__name__}")
-    ls = int(list_size)
-    if ls < 1 or (ls & (ls - 1)) != 0:
-        raise ValueError(f"list_size must be a positive power of 2, got {ls}")
+    ls = _validate_list_size(list_size)
 
     d_llr = bch_polar_derate_match(llr_864)
     # Sionna PolarSCLDecoder expects logits = log(P(b=1)/P(b=0)) = -d_llr
@@ -532,6 +554,50 @@ def bch_polar_decode(llr_864: np.ndarray, list_size: int = 8) -> tuple[np.ndarra
     a_hat = b_deint[:BCH_PAYLOAD_LENGTH].copy()
     crc_ok = bool(crc_status.item()) and crc24c_check(b_deint)
     return a_hat, crc_ok
+
+
+def bch_polar_decode_batch(
+    llr_864_batch: np.ndarray,
+    list_size: int = 8,
+    batch_size: int = 512,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Batched Polar SCL + CRC24C decoding for ``[B, 864]`` BCH LLRs.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        ``(a_hats, crc_oks)`` with shapes ``(B, 32)`` (uint8) and ``(B,)`` (bool).
+    """
+    ls = _validate_list_size(list_size)
+    if isinstance(batch_size, bool) or not isinstance(batch_size, (int, np.integer)):
+        raise TypeError(f"batch_size must be an integer, got {type(batch_size).__name__}")
+    bs = int(batch_size)
+    if bs < 1:
+        raise ValueError(f"batch_size must be >= 1, got {bs}")
+
+    d_llr = bch_polar_derate_match_batch(llr_864_batch)
+    b_total = d_llr.shape[0]
+    if b_total == 0:
+        return np.empty((0, BCH_PAYLOAD_LENGTH), dtype=np.uint8), np.empty((0,), dtype=bool)
+
+    dec = _get_polar_scl_decoder(ls)
+    a_hats = np.empty((b_total, BCH_PAYLOAD_LENGTH), dtype=np.uint8)
+    crc_oks = np.zeros(b_total, dtype=bool)
+
+    for s in range(0, b_total, bs):
+        e = min(s + bs, b_total)
+        # Sionna PolarSCLDecoder expects logits = log(P(b=1)/P(b=0)) = -d_llr
+        llr_sionna = torch.from_numpy((-d_llr[s:e]).astype(np.float32))
+        with torch.no_grad():
+            b_hat, crc_status = dec(llr_sionna)
+
+        b_deint = b_hat.numpy().astype(np.uint8)[:, _BCH_IND_IIL_INV]
+        a_hats[s:e] = b_deint[:, :BCH_PAYLOAD_LENGTH]
+        for i in range(e - s):
+            if bool(crc_status[i].item()) and crc24c_check(b_deint[i]):
+                crc_oks[s + i] = True
+
+    return a_hats, crc_oks
 
 
 def bch_decode(

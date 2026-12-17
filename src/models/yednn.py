@@ -38,10 +38,24 @@ Adaptation for Explicit 5G NR SSB Channel Estimation (240 x 4 Grid):
 
 from __future__ import annotations
 
+import math
 from typing import Sequence
 
 import torch
 import torch.nn as nn
+
+_SUPPORTED_ACTIVATIONS = ("relu", "leaky_relu")
+
+
+def _make_hidden_activation(activation: str, negative_slope: float) -> nn.Module:
+    """Build the configured hidden activation module."""
+    if activation == "relu":
+        return nn.ReLU(inplace=True)
+    if activation == "leaky_relu":
+        return nn.LeakyReLU(negative_slope=negative_slope, inplace=True)
+    raise ValueError(
+        f"activation must be one of {_SUPPORTED_ACTIVATIONS}, got {activation!r}"
+    )
 
 
 class YeDNN(nn.Module):
@@ -57,6 +71,12 @@ class YeDNN(nn.Module):
         hidden_dims: Hidden layer widths (paper default: `(500, 250, 120)`).
         grid_freq: Output frequency dimension (5G NR SSB = 240).
         grid_time: Output time dimension (5G NR SSB = 4).
+        dropout: Dropout probability in `[0.0, 1.0)` applied after each hidden
+            activation layer when `dropout > 0.0` (default: `0.0`).
+        activation: Hidden activation function: `"relu"` (default) or
+            `"leaky_relu"`. Output layer is always linear.
+        negative_slope: Negative slope for `"leaky_relu"` (finite float >= 0.0,
+            default: `0.01`).
     """
 
     def __init__(
@@ -67,6 +87,9 @@ class YeDNN(nn.Module):
         hidden_dims: Sequence[int] = (500, 250, 120),
         grid_freq: int = 240,
         grid_time: int = 4,
+        dropout: float = 0.0,
+        activation: str = "relu",
+        negative_slope: float = 0.01,
     ) -> None:
         super().__init__()
         if input_mode not in ("grid", "flat"):
@@ -75,12 +98,29 @@ class YeDNN(nn.Module):
             )
         if len(hidden_dims) == 0 or any(h <= 0 for h in hidden_dims):
             raise ValueError(f"hidden_dims must be non-empty positive ints, got {hidden_dims}")
+        dropout_val = float(dropout)
+        if not (0.0 <= dropout_val < 1.0):
+            raise ValueError(f"dropout must be in [0.0, 1.0), got {dropout!r}")
+        if activation not in _SUPPORTED_ACTIVATIONS:
+            raise ValueError(
+                f"activation must be one of {_SUPPORTED_ACTIVATIONS}, got {activation!r}"
+            )
+        slope_val = float(negative_slope)
+        if isinstance(negative_slope, bool) or not (
+            math.isfinite(slope_val) and slope_val >= 0.0
+        ):
+            raise ValueError(
+                f"negative_slope must be a finite float >= 0.0, got {negative_slope!r}"
+            )
 
         self.in_channels = in_channels
         self.input_mode = input_mode
         self.hidden_dims = tuple(hidden_dims)
         self.grid_freq = grid_freq
         self.grid_time = grid_time
+        self.dropout = dropout_val
+        self.activation = str(activation)
+        self.negative_slope = slope_val
 
         if input_mode == "grid":
             if in_channels <= 0:
@@ -99,7 +139,9 @@ class YeDNN(nn.Module):
         prev_dim = self.in_features
         for h_dim in self.hidden_dims:
             layers.append(nn.Linear(prev_dim, h_dim))
-            layers.append(nn.ReLU(inplace=True))
+            layers.append(_make_hidden_activation(self.activation, self.negative_slope))
+            if self.dropout > 0.0:
+                layers.append(nn.Dropout(p=self.dropout))
             prev_dim = h_dim
         # Linear output layer for unbounded complex channel coefficients (Re/Im)
         layers.append(nn.Linear(prev_dim, self.out_features))

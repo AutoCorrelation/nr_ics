@@ -28,6 +28,18 @@
 - 데이터는 여러 환경에서 Generalized 될 수 있도록 한다.
 - 모든 결정 사항에는 reference 의 논문을 찾아야 하고, abstract 만 검토하는 것이 아니라 논문 안의 세부사항이 필요하며 논문 원본을 사용자에게 요청한다.
 
+## 기본 비교 프로토콜 (Default Benchmark Harness)
+
+특별한 별도 지시가 없는 한, DL 채널 추정 모델 아키텍처 대조 실험은 아래 표준 공정 프로토콜(Canonical Harness)을 따른다. (정식 설정 템플릿: `configs/benchmark_fair_arch_default.json`)
+
+- **Pilot Tier 분리**: `144-RE` (`dmrs_only`)와 `398-RE` (`dmrs_pss_sss`)를 별도 티어로 엄격히 분리해 동일 파일럿 예산 내에서만 아키텍처 우열을 비교한다.
+- **입력 표현 (`Input`)**: 순수 아키텍처 대조 트랙은 `ls_interp` (`144-RE`: PBCH 48-RB `2×576`, `398-RE`: Full SSB `2×240×4`)로 통일한다. (Stage A `x_sp` 등 전처리 결합 모델은 확장 트랙으로 분리하고 `Preproc + NN` 합산 FLOPs를 병기한다. `PCI mod 4` 4-one-hot 부착 시 동일 비교군 내 전 모델에 일관 적용해 비교한다.)
+- **정규화 (`Normalization`)**: `rms_only` (`scale = max(rms(h_ls_pilots), eps)`)로 통일한다.
+- **출력 및 손실 (`Output & Loss`)**: `out_576` 및 `576-RE PBCH+DM-RS MSE`로 통일한다. (`240×4` 등 그리드 출력 모델도 `extract_pbch_576_torch`로 576-RE MSE만 학습·평가한다.)
+- **Blindness 및 가용 수신기 상태 (`Observable Receiver State`)**: 주 비교군은 **Strictly Blind** (추론 시 `SNR`, `Doppler`, `DelaySpread`, `True R_HH/N_0` 등 미지 채널 오라클 메타데이터 입력 금지). 단, 3GPP 초기 접속 절차상 PSS·SSS 검출로 이미 확정되는 **`PCI` (`v = PCI mod 4`) 및 `ssb_index`/DM-RS 파일럿 마스크**는 표준 가용 수신기 정보로 허용한다. `CE-ViT (Token)` 등 채널 오라클 Side-Info 모델은 상한 참고선으로 분리 표기한다.
+- **검증 및 조기 종료 (`Source-Val Early Stopping`)**: `best.pt` 체크포인트 선택용 `Validation`은 반드시 **학습 도메인(`Train`)과 동일 분포의 `realization_id` 분리 분할(Source-Val)** 을 사용한다. OOD 평가 시(`TDL-BCD → TDL-AE` 등)에도 Target 도메인은 순수 `Test_OOD`로만 남긴다. (`seed=42`, `AdamW`, `300 epochs`, `bs=256`, Warmup+Cosine 기준)
+- **상/하한 기준선 (`Baselines`)**: 하한 **`LS + 1D Interp`**, 상한 **`Ideal LMMSE (True R_HH, N_0)`** (프로파일별 실제 자기상관 $\mathbf{R}_{HH}$ 및 정확한 $N_0$ 기반 이론적 선형 하한). **`Perfect CSI`는 NMSE 비교에서 제외**하고 BLER 비교 시에만 참고선으로 둔다.
+
 ## 금지 사항
 
 - `NRdump` 및 `NRdump/*.json` 원본 파일을 직접 수정, 덮어쓰기, 삭제하지 않는다.

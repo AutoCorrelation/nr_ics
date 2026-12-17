@@ -24,6 +24,7 @@ from src.models.kd_students import (
 from src.models.mlp_mixer import MLPMixer
 from src.models.reesnet import ReEsNet
 from src.models.simple_mlp_243 import ExplicitCropMLP
+from src.models.simple_one_layer_mlp import SimpleOneLayerEstimator
 from src.models.sp_sepmixer import ConvSepSSBNet, SPSepMixer
 from src.models.yednn import YeDNN
 
@@ -38,6 +39,7 @@ SUPPORTED_MODELS = (
     "sp_sepmixer",
     "conv_sep_ssb",
     "simple_mlp_243",
+    "simple_one_layer_mlp",
 )
 
 
@@ -47,7 +49,8 @@ def build_model(name: str, in_channels: int | None = None, **kwargs: Any) -> nn.
     Args:
         name: Model identifier (`"reesnet"`, `"yednn"`, `"ce_vit"`,
             `"mlp_mixer"`, `"flat_resmlp"`, `"patch_mixer"`, `"compact_yednn"`,
-            `"sp_sepmixer"`, or `"conv_sep_ssb"`).
+            `"sp_sepmixer"`, `"conv_sep_ssb"`, `"simple_mlp_243"`, or
+            `"simple_one_layer_mlp"`).
         in_channels: Number of input feature channels (defaults to 5 for
             `"sp_sepmixer"`/`"conv_sep_ssb"` and 3 for Early Fusion models).
         **kwargs: Additional model-specific keyword arguments.
@@ -64,6 +67,8 @@ def build_model(name: str, in_channels: int | None = None, **kwargs: Any) -> nn.
         return ConvSepSSBNet(in_channels=resolved_in, **kwargs)
     if key == "simple_mlp_243":
         return ExplicitCropMLP(**kwargs)
+    if key == "simple_one_layer_mlp":
+        return SimpleOneLayerEstimator(**kwargs)
 
     resolved_in = 3 if in_channels is None else in_channels
     if key == "reesnet":

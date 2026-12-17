@@ -165,6 +165,10 @@ class CEViT(nn.Module):
             patch tokens without spatial positional embedding.
         cls_aux_dim: If > 0 (requires ``use_cls_token=True``), adds an
             auxiliary linear head on the Layer-1 ``[CLS]`` representation.
+        out_grid_freq: Optional output frequency dimension (defaults to ``grid_freq``;
+            must be positive and divisible by ``grid_freq // patch_size[0]``).
+        out_grid_time: Optional output time dimension (defaults to ``grid_time``;
+            must be positive and divisible by ``grid_time // patch_size[1]``).
     """
 
     def __init__(
@@ -182,11 +186,17 @@ class CEViT(nn.Module):
         use_cls_token: bool = False,
         num_registers: int = 0,
         cls_aux_dim: int = 0,
+        out_grid_freq: int | None = None,
+        out_grid_time: int | None = None,
     ) -> None:
         super().__init__()
         if in_channels <= 0:
             raise ValueError(f"in_channels must be positive, got {in_channels}")
-        patch_f, patch_t = patch_size
+        patch_f, patch_t = int(patch_size[0]), int(patch_size[1])
+        if grid_freq <= 0 or grid_time <= 0 or patch_f <= 0 or patch_t <= 0:
+            raise ValueError(
+                f"grid ({grid_freq}, {grid_time}) and patch_size {patch_size} must be positive"
+            )
         if grid_freq % patch_f != 0 or grid_time % patch_t != 0:
             raise ValueError(
                 f"patch_size {patch_size} must divide grid ({grid_freq}, {grid_time})"
@@ -196,11 +206,6 @@ class CEViT(nn.Module):
         if output_mode not in ("full", "pbch_dmrs_576"):
             raise ValueError(
                 f"output_mode must be 'full' or 'pbch_dmrs_576', got {output_mode!r}"
-            )
-        if output_mode == "pbch_dmrs_576" and (grid_freq != 240 or grid_time != 4):
-            raise ValueError(
-                "output_mode='pbch_dmrs_576' requires grid (240, 4), "
-                f"got ({grid_freq}, {grid_time})"
             )
         if num_registers < 0:
             raise ValueError(f"num_registers must be >= 0, got {num_registers}")
@@ -217,6 +222,32 @@ class CEViT(nn.Module):
         self.num_patches_f = grid_freq // patch_f
         self.num_patches_t = grid_time // patch_t
         self.num_patches = self.num_patches_f * self.num_patches_t
+
+        self.out_grid_freq = grid_freq if out_grid_freq is None else int(out_grid_freq)
+        self.out_grid_time = grid_time if out_grid_time is None else int(out_grid_time)
+        if self.out_grid_freq <= 0 or self.out_grid_time <= 0:
+            raise ValueError(
+                f"out_grid_freq and out_grid_time must be positive, "
+                f"got ({self.out_grid_freq}, {self.out_grid_time})"
+            )
+        if (
+            self.out_grid_freq % self.num_patches_f != 0
+            or self.out_grid_time % self.num_patches_t != 0
+        ):
+            raise ValueError(
+                f"(out_grid_freq, out_grid_time) ({self.out_grid_freq}, {self.out_grid_time}) "
+                f"must be divisible by num_patches ({self.num_patches_f}, {self.num_patches_t})"
+            )
+        if output_mode == "pbch_dmrs_576" and (
+            self.out_grid_freq != 240 or self.out_grid_time != 4
+        ):
+            raise ValueError(
+                "output_mode='pbch_dmrs_576' requires out_grid (240, 4), "
+                f"got ({self.out_grid_freq}, {self.out_grid_time})"
+            )
+        self.out_patch_f = self.out_grid_freq // self.num_patches_f
+        self.out_patch_t = self.out_grid_time // self.num_patches_t
+
         self.d_model = d_model
         self.num_heads = num_heads
         self.num_layers = num_layers
@@ -228,10 +259,10 @@ class CEViT(nn.Module):
         self.cls_aux_dim = cls_aux_dim
 
         patch_in_dim = in_channels * patch_f * patch_t
-        if output_mode == "pbch_dmrs_576" and patch_t == 4:
-            patch_out_dim = 2 * patch_f * 3
+        if output_mode == "pbch_dmrs_576" and self.out_patch_t == 4:
+            patch_out_dim = 2 * self.out_patch_f * 3
         else:
-            patch_out_dim = 2 * patch_f * patch_t
+            patch_out_dim = 2 * self.out_patch_f * self.out_patch_t
 
         # Optional Token Module (Section III-A-3: 3 FCs mapping scalar -> 2 * num_patches)
         token_dim = 0
@@ -299,25 +330,30 @@ class CEViT(nn.Module):
         return x.reshape(bsz, self.num_patches, ch * self.patch_f * self.patch_t)
 
     def _unpatchify(self, tokens: torch.Tensor) -> torch.Tensor:
-        """Inverse patch embedding: [B, N_patches, out_dim] -> [B, 2, F, T]."""
+        """Inverse patch embedding: [B, N_patches, out_dim] -> [B, 2, out_F, out_T]."""
         bsz = tokens.shape[0]
-        if self.output_mode == "pbch_dmrs_576" and self.patch_t == 4:
+        if self.output_mode == "pbch_dmrs_576" and self.out_patch_t == 4:
             x = tokens.reshape(
-                bsz, self.num_patches_f, self.num_patches_t, 2, self.patch_f, 3
+                bsz, self.num_patches_f, self.num_patches_t, 2, self.out_patch_f, 3
             )
             x = x.permute(0, 3, 1, 4, 2, 5).contiguous()
-            h_123 = x.reshape(bsz, 2, self.grid_freq, 3)
+            h_123 = x.reshape(bsz, 2, self.out_grid_freq, 3)
             zeros_sym0 = torch.zeros(
-                bsz, 2, self.grid_freq, 1, dtype=h_123.dtype, device=h_123.device
+                bsz, 2, self.out_grid_freq, 1, dtype=h_123.dtype, device=h_123.device
             )
             return torch.cat([zeros_sym0, h_123], dim=-1)
 
         x = tokens.reshape(
-            bsz, self.num_patches_f, self.num_patches_t, 2, self.patch_f, self.patch_t
+            bsz,
+            self.num_patches_f,
+            self.num_patches_t,
+            2,
+            self.out_patch_f,
+            self.out_patch_t,
         )
-        # [B, 2, N_f_p, p_f, N_t_p, p_t]
+        # [B, 2, N_f_p, out_p_f, N_t_p, out_p_t]
         x = x.permute(0, 3, 1, 4, 2, 5).contiguous()
-        return x.reshape(bsz, 2, self.grid_freq, self.grid_time)
+        return x.reshape(bsz, 2, self.out_grid_freq, self.out_grid_time)
 
     def _forward_impl(
         self,
@@ -420,7 +456,7 @@ class CEViT(nn.Module):
 
         Returns:
             Tuple ``(h_est, patch_tokens)`` where ``h_est`` has shape
-            ``[B, 2, grid_freq, grid_time]`` and ``patch_tokens`` is the final
+            ``[B, 2, out_grid_freq, out_grid_time]`` and ``patch_tokens`` is the final
             Transformer encoder patch output of shape ``[B, num_patches, d_model]``.
         """
         h_est, patch_tokens, _, _, _, _ = self._forward_impl(

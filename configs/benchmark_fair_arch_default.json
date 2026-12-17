@@ -1,0 +1,76 @@
+{
+  "harness_name": "fair_arch_comparison_default",
+  "description": "Default apples-to-apples benchmark harness protocol for comparing DL SSB channel estimation architectures unless instructed otherwise.",
+  "pilot_tiers": [
+    {
+      "tier_id": "tier_144re",
+      "pilot_mode": "dmrs_only",
+      "num_pilots": 144,
+      "common_input_mode": "ls_interp",
+      "common_input_shape": [2, 576, 1]
+    },
+    {
+      "tier_id": "tier_398re",
+      "pilot_mode": "dmrs_pss_sss",
+      "num_pilots": 398,
+      "common_input_mode": "ls_interp",
+      "common_input_shape": [2, 240, 4]
+    }
+  ],
+  "protocol": {
+    "compare_tiers_separately": true,
+    "input_representation": "ls_interp",
+    "pci_mod4_one_hot_policy": "allowed_standard_rx_state_consistent_within_track",
+    "observable_rx_state_allowed": [
+      "pci",
+      "pci_mod4_onehot",
+      "ssb_index",
+      "pilot_mask"
+    ],
+    "forbidden_oracle_metadata": [
+      "snr_db",
+      "doppler_hz",
+      "delay_spread_ns",
+      "true_covariance",
+      "noise_var"
+    ],
+    "custom_frontend_track_policy": "separate_track_with_total_preproc_plus_nn_flops",
+    "norm_mode": "rms_only",
+    "output_mode": "out_576",
+    "loss": "standard_576_re_pbch_dmrs_mse",
+    "blindness": "strictly_blind_w_standard_rx_state",
+    "side_info_models_policy": "separate_non_blind_reference_only",
+    "validation_policy": "source_val_early_stopping",
+    "ood_target_domain_leakage_forbidden": true
+  },
+  "training": {
+    "seed": 42,
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "betas": [0.9, 0.999],
+    "weight_decay": 0.0001,
+    "scheduler": "warmup_cosine",
+    "warmup_epochs": 10,
+    "eta_min": 1e-06,
+    "grad_clip_norm": 1.0,
+    "batch_size": 256,
+    "epochs": 300,
+    "checkpoint_metric": "val_mean_nmse_576_db",
+    "per_family_dropout_policy": "allow_val_optimal_dropout"
+  },
+  "baselines": {
+    "lower_bound": "LS + 1D Interp",
+    "upper_linear_bound": "Ideal LMMSE (True R_HH, N_0)",
+    "perfect_csi_in_nmse": false,
+    "perfect_csi_in_bler": true
+  },
+  "required_metrics": [
+    "mean_nmse_576_db",
+    "snr_binned_nmse_576_db",
+    "mean_nmse_pbch_432_db",
+    "conditional_pbch_bler_pct",
+    "total_mflops_incl_preproc",
+    "params",
+    "gpu_ms_per_ssb"
+  ]
+}

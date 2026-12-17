@@ -73,3 +73,11 @@ table(results)
 - MAT: `results/matlab_ssb/nrssb_lgu_snr-10_to_10_n3_t2_seed20261112_20261112_160228_881.mat`
 - CSV: `results/matlab_ssb/nrssb_lgu_snr-10_to_10_n3_t2_seed20261112_20261112_160228_881.csv`
 - PNG: `results/matlab_ssb/nrssb_lgu_snr-10_to_10_n3_t2_seed20261112_20261112_160228_881.png`
+
+
+
+## 내 연구 의도
+
+7 GHz에서 좁은 빔 이득 없이 넓은 빔 $ L=4 \sim16 $  으로 초기 탐색하므로 **단일 SSB SNR이 급락**함
+
+극저SNR 워터폴 구간에서 LS+1D 대비 압도적인 Conditional BLER 우위 활용

@@ -18,7 +18,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from src.standard.bch import pbch_decode
+from src.standard.bch import (
+    BCH_E,
+    bch_polar_decode_batch,
+    pbch_decode,
+    pbch_descramble_llr,
+    pbch_soft_demap,
+)
 from src.standard.sequences import (
     SSB_NUM_SUBCARRIERS,
     SSB_NUM_SYMBOLS,
@@ -139,6 +145,28 @@ def pbch_evm_percent(eq_symbols: np.ndarray) -> float:
     return float(100.0 * math.sqrt(err_power / max(ref_power, _EPS)))
 
 
+def _equalize_pbch_mmse(
+    rx_grid: np.ndarray,
+    h_est: np.ndarray,
+    pci: int,
+    noise_var: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Run MMSE equalization on 432 PBCH REs, returning ``(eq_symbols, nv_eff)``."""
+    rx = _validate_ssb_grid(rx_grid, "rx_grid")
+    he = _validate_ssb_grid(h_est, "h_est")
+
+    k_pbch, l_pbch = pbch_indices(pci)
+    y_pbch = rx[k_pbch, l_pbch]
+    h_pbch = he[k_pbch, l_pbch]
+
+    nv = max(float(noise_var), _EPS)
+    h_pow = np.abs(h_pbch) ** 2
+
+    eq_symbols = (np.conj(h_pbch) * y_pbch) / (h_pow + nv)
+    nv_eff = nv / np.maximum(h_pow, _EPS)
+    return eq_symbols, nv_eff
+
+
 def decode_pbch_with_ce(
     rx_grid: np.ndarray,
     h_est: np.ndarray,
@@ -173,19 +201,7 @@ def decode_pbch_with_ce(
         Dictionary with keys ``crc_ok``, ``block_error``, ``evm_percent``,
         ``mib``, ``sfn_lsb``, and ``hrf``.
     """
-    rx = _validate_ssb_grid(rx_grid, "rx_grid")
-    he = _validate_ssb_grid(h_est, "h_est")
-
-    k_pbch, l_pbch = pbch_indices(pci)
-    y_pbch = rx[k_pbch, l_pbch]
-    h_pbch = he[k_pbch, l_pbch]
-
-    nv = max(float(noise_var), _EPS)
-    h_pow = np.abs(h_pbch) ** 2
-
-    # MMSE equalization on 432 PBCH REs
-    eq_symbols = (np.conj(h_pbch) * y_pbch) / (h_pow + nv)
-    nv_eff = nv / np.maximum(h_pow, _EPS)
+    eq_symbols, nv_eff = _equalize_pbch_mmse(rx_grid, h_est, pci, noise_var)
 
     v = (int(ssb_index) % 4) if int(l_max) == 4 else (int(ssb_index) % 8)
     dec = pbch_decode(
@@ -205,6 +221,62 @@ def decode_pbch_with_ce(
         "sfn_lsb": int(dec.sfn_lsb),
         "hrf": int(dec.hrf),
     }
+
+
+def decode_pbch_batch_with_ce(
+    rx_grids: Iterable[np.ndarray] | np.ndarray,
+    h_est_grids: Iterable[np.ndarray] | np.ndarray,
+    pcis: Iterable[int] | np.ndarray,
+    ssb_indices: Iterable[int] | np.ndarray,
+    noise_vars: Iterable[float] | np.ndarray,
+    *,
+    l_max: int = 8,
+    list_size: int = 8,
+    batch_size: int = 512,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Batched MMSE equalization and 3GPP Polar SCL + CRC-24C decoding for PBCH.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        ``(block_errors, evm_percents)`` with shapes ``(N,)`` (int64 ``0``/``1``)
+        and ``(N,)`` (float64).
+    """
+    rx_list = list(rx_grids)
+    he_list = list(h_est_grids)
+    pci_list = list(pcis)
+    ssb_list = list(ssb_indices)
+    nv_list = list(noise_vars)
+
+    n = len(rx_list)
+    if not (len(he_list) == len(pci_list) == len(ssb_list) == len(nv_list) == n):
+        raise ValueError(
+            "rx_grids, h_est_grids, pcis, ssb_indices, and noise_vars must have equal length; "
+            f"got {n}, {len(he_list)}, {len(pci_list)}, {len(ssb_list)}, {len(nv_list)}"
+        )
+    if n == 0:
+        return np.empty((0,), dtype=np.int64), np.empty((0,), dtype=np.float64)
+
+    l_max_int = int(l_max)
+    llr_all = np.empty((n, BCH_E), dtype=np.float64)
+    evm_percents = np.empty((n,), dtype=np.float64)
+
+    for i in range(n):
+        pci = int(pci_list[i])
+        ssb_idx = int(ssb_list[i])
+        eq_symbols, nv_eff = _equalize_pbch_mmse(rx_list[i], he_list[i], pci, nv_list[i])
+        evm_percents[i] = pbch_evm_percent(eq_symbols)
+        v = (ssb_idx % 4) if l_max_int == 4 else (ssb_idx % 8)
+        llr = pbch_soft_demap(eq_symbols, noise_var=nv_eff)
+        llr_all[i] = pbch_descramble_llr(llr, pci=pci, v=v)
+
+    _, crc_oks = bch_polar_decode_batch(
+        llr_all,
+        list_size=int(list_size),
+        batch_size=int(batch_size),
+    )
+    block_errors = (~crc_oks).astype(np.int64)
+    return block_errors, evm_percents
 
 
 def _finite_mean(values: list[float]) -> float:
@@ -519,6 +591,7 @@ __all__ = [
     "nmse_full",
     "pbch_evm_percent",
     "decode_pbch_with_ce",
+    "decode_pbch_batch_with_ce",
     "summarize_bler_mdr",
     "profile_model_complexity",
 ]

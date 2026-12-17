@@ -2,6 +2,8 @@
 
 Supports:
 - ``pilot_mode="dmrs_only"``: 144 PBCH DM-RS REs (3GPP TS 38.211 Table 7.4.3.1-1).
+- ``pilot_mode="dmrs_sss"``: 271 REs combining PBCH DM-RS (144) + SSS (127)
+  with equal EPRE per 3GPP TS 38.213 Section 4.1.
 - ``pilot_mode="dmrs_pss_sss"``: 398 REs combining PBCH DM-RS (144) + PSS (127)
   + SSS (127) with equal EPRE per 3GPP TS 38.213 Section 4.1.
 
@@ -32,6 +34,14 @@ from src.standard.sequences import (
 
 VALID_PILOT_MODES: Tuple[str, ...] = ("dmrs_only", "dmrs_sss", "dmrs_pss_sss")
 VALID_INPUT_REPRS: Tuple[str, ...] = ("zero_filled", "interp_2ch", "interp_mask_3ch")
+VALID_ONE_LAYER_INPUT_MODES: Tuple[str, ...] = (
+    "flat_pilots",
+    "flat_pilots_pci",
+    "ls_interp",
+    "ls_interp_pci",
+    "zf_mask_grid",
+)
+VALID_ONE_LAYER_NORM_MODES: Tuple[str, ...] = ("none", "rms_only", "blind_align")
 DMRS_ONLY_NUM_PILOTS: int = PBCH_DMRS_LENGTH  # 144
 DMRS_SSS_NUM_PILOTS: int = PBCH_DMRS_LENGTH + SSS_LENGTH  # 271
 DMRS_PSS_SSS_NUM_PILOTS: int = PBCH_DMRS_LENGTH + PSS_LENGTH + SSS_LENGTH  # 398
@@ -190,7 +200,7 @@ def compute_ls_pilots(
     ssb_index : int
         PBCH DM-RS time index ``i_bar_SSB`` in ``[0, 7]``.
     pilot_mode : str, default ``"dmrs_only"``
-        ``"dmrs_only"`` (144 REs) or ``"dmrs_pss_sss"`` (398 REs).
+        ``"dmrs_only"`` (144 REs), ``"dmrs_sss"`` (271 REs), or ``"dmrs_pss_sss"`` (398 REs).
 
     Returns
     -------
@@ -264,9 +274,9 @@ def interpolate_ls_grid(
     - Symbol 2:
       - ``"dmrs_only"``: independent lower/upper PBCH band frequency interpolation +
         time-axis linear interpolation ``0.5 * (H[:, 1] + H[:, 3])`` across the central SSS gap.
-      - ``"dmrs_pss_sss"``: full-band 1D frequency linear interpolation across DM-RS + SSS.
+      - ``"dmrs_sss"`` / ``"dmrs_pss_sss"``: full-band 1D frequency linear interpolation across DM-RS + SSS.
     - Symbol 0:
-      - ``"dmrs_only"``: time-axis extrapolation from symbol 1 (``H[:, 0] = H[:, 1]``).
+      - ``"dmrs_only"`` / ``"dmrs_sss"``: time-axis extrapolation from symbol 1 (``H[:, 0] = H[:, 1]``).
       - ``"dmrs_pss_sss"``: time-axis extrapolation from symbol 1 on outer guard bands
         and 1D frequency linear interpolation across PSS subcarriers ``k = 56..182``.
 
@@ -468,8 +478,9 @@ def to_flat_vector(
 ) -> np.ndarray:
     """Adapter for MLP / YeDNN: flatten pilot LS estimates to ``[2 * N_p]`` float32.
 
-    Produces length ``288`` for ``pilot_mode="dmrs_only"`` (144 REs) and ``796``
-    for ``pilot_mode="dmrs_pss_sss"`` (398 REs), ordered as ``[Re(H_p), Im(H_p)]``.
+    Produces length ``288`` for ``pilot_mode="dmrs_only"`` (144 REs), ``542``
+    for ``pilot_mode="dmrs_sss"`` (271 REs), and ``796`` for
+    ``pilot_mode="dmrs_pss_sss"`` (398 REs), ordered as ``[Re(H_p), Im(H_p)]``.
     Also supports batched input ``[B, 3, 240, 4]`` -> ``[B, 2 * N_p]``.
     """
     k, l = get_pilot_indices(pci, pilot_mode=pilot_mode)
@@ -643,6 +654,343 @@ def build_pbch_576_ls_1d_interp_features(
     }
 
 
+def _validate_one_layer_args(
+    pilot_mode: str,
+    input_mode: str,
+    norm_mode: str,
+) -> tuple[str, str, str]:
+    """Validate ``(pilot_mode, input_mode, norm_mode)`` for 1-layer unified feature builders."""
+    if pilot_mode not in VALID_PILOT_MODES:
+        raise ValueError(
+            f"Unsupported pilot_mode '{pilot_mode}' for 1-layer MLP features. "
+            f"Expected one of {VALID_PILOT_MODES}."
+        )
+    if input_mode not in VALID_ONE_LAYER_INPUT_MODES:
+        raise ValueError(
+            f"Unsupported input_mode '{input_mode}'. "
+            f"Expected one of {VALID_ONE_LAYER_INPUT_MODES}."
+        )
+    if norm_mode not in VALID_ONE_LAYER_NORM_MODES:
+        raise ValueError(
+            f"Unsupported norm_mode '{norm_mode}'. "
+            f"Expected one of {VALID_ONE_LAYER_NORM_MODES}."
+        )
+    return pilot_mode, input_mode, norm_mode
+
+
+def build_one_layer_input_features(
+    rx_grid: ArrayLike,
+    pci: int,
+    ssb_index: int,
+    h_true: Optional[ArrayLike] = None,
+    pilot_mode: str = "dmrs_only",
+    input_mode: str = "flat_pilots",
+    norm_mode: str = "none",
+    eps: float = 1e-8,
+) -> dict[str, object]:
+    """Build unified 1-layer MLP input, normalization, and blind-alignment features.
+
+    Supports ``pilot_mode`` in :data:`VALID_PILOT_MODES` (``{"dmrs_only", "dmrs_sss", "dmrs_pss_sss"}``),
+    ``input_mode`` in :data:`VALID_ONE_LAYER_INPUT_MODES`, and ``norm_mode`` in
+    :data:`VALID_ONE_LAYER_NORM_MODES`.
+    Normalization and blind phase derotation are applied strictly to the complex LS
+    estimates before formatting ``x``, while auxiliary metadata (``pci % 4`` one-hot
+    and binary pilot mask) remain untouched.
+    """
+    p_mode, in_mode, n_mode = _validate_one_layer_args(pilot_mode, input_mode, norm_mode)
+    if not np.isfinite(eps) or eps <= 0.0:
+        raise ValueError(f"eps must be positive and finite, got {eps}")
+
+    from src.features.preprocessing import NormState, apply_norm, estimate_norm_state
+
+    h_ls_p, k_p, l_p = compute_ls_pilots(
+        rx_grid, pci=pci, ssb_index=ssb_index, pilot_mode=p_mode
+    )
+    h_ls_grid = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.complex128)
+    h_ls_grid[k_p, l_p] = h_ls_p
+    mask = np.zeros((SSB_NUM_SUBCARRIERS, SSB_NUM_SYMBOLS), dtype=np.float32)
+    mask[k_p, l_p] = 1.0
+
+    if n_mode == "none":
+        scale = 1.0
+        omega_f = 0.0
+        dphi_t = 0.0
+        norm_state: Optional[NormState] = None
+        h_ls_grid_proc = h_ls_grid
+        h_ls_p_proc = h_ls_p
+    elif n_mode == "rms_only":
+        rms = float(np.sqrt(np.mean(np.abs(h_ls_p) ** 2)))
+        scale = max(rms, float(eps))
+        omega_f = 0.0
+        dphi_t = 0.0
+        norm_state = NormState(
+            norm_mode="rms_only",
+            scale=scale,
+            omega_f=0.0,
+            dphi_t=0.0,
+            target_burst_idx=0,
+            eps=float(eps),
+        )
+        h_ls_grid_proc = h_ls_grid / scale
+        h_ls_p_proc = h_ls_p / scale
+    else:
+        norm_state = estimate_norm_state(
+            h_ls_grid,
+            pci=pci,
+            pilot_mode=p_mode,
+            norm_mode="blind_align",
+            eps=float(eps),
+        )
+        scale = float(norm_state.scale)
+        omega_f = float(norm_state.omega_f)
+        dphi_t = float(norm_state.dphi_t)
+        h_ls_grid_proc = apply_norm(h_ls_grid, norm_state)
+        h_ls_p_proc = h_ls_grid_proc[k_p, l_p]
+
+    if in_mode == "flat_pilots":
+        x = np.concatenate(
+            [h_ls_p_proc.real, h_ls_p_proc.imag], axis=0
+        ).astype(np.float32)
+    elif in_mode == "flat_pilots_pci":
+        one_hot_v = np.zeros(4, dtype=np.float32)
+        one_hot_v[int(pci) % 4] = 1.0
+        x = np.concatenate(
+            [
+                h_ls_p_proc.real.astype(np.float32),
+                h_ls_p_proc.imag.astype(np.float32),
+                one_hot_v,
+            ],
+            axis=0,
+        )
+    elif in_mode in ("ls_interp", "ls_interp_pci"):
+        if p_mode == "dmrs_only":
+            k_full = np.arange(SSB_NUM_SUBCARRIERS, dtype=np.int64)
+            k_l2_lo_target = np.arange(0, 48, dtype=np.int64)
+            k_l2_hi_target = np.arange(192, SSB_NUM_SUBCARRIERS, dtype=np.int64)
+
+            m_l1 = l_p == 1
+            m_l2_lo = (l_p == 2) & (k_p < 48)
+            m_l2_hi = (l_p == 2) & (k_p >= 192)
+            m_l3 = l_p == 3
+
+            h_l1 = _interp_1d_complex_with_edge_extrap(
+                k_full, k_p[m_l1], h_ls_p_proc[m_l1]
+            )
+            h_l2_lo = _interp_1d_complex_with_edge_extrap(
+                k_l2_lo_target, k_p[m_l2_lo], h_ls_p_proc[m_l2_lo]
+            )
+            h_l2_hi = _interp_1d_complex_with_edge_extrap(
+                k_l2_hi_target, k_p[m_l2_hi], h_ls_p_proc[m_l2_hi]
+            )
+            h_l3 = _interp_1d_complex_with_edge_extrap(
+                k_full, k_p[m_l3], h_ls_p_proc[m_l3]
+            )
+            h_interp_576 = np.concatenate([h_l1, h_l2_lo, h_l2_hi, h_l3], axis=0)
+            x_interp = np.concatenate(
+                [h_interp_576.real, h_interp_576.imag], axis=0
+            ).astype(np.float32)
+        else:
+            h_interp_grid = interpolate_ls_grid(
+                h_ls_grid_proc, pci=pci, pilot_mode=p_mode
+            )
+            x_interp = (
+                np.stack([h_interp_grid.real, h_interp_grid.imag], axis=0)
+                .astype(np.float32)
+                .reshape(-1)
+            )
+        if in_mode == "ls_interp_pci":
+            one_hot_v = np.zeros(4, dtype=np.float32)
+            one_hot_v[int(pci) % 4] = 1.0
+            x = np.concatenate([x_interp, one_hot_v], axis=0)
+        else:
+            x = x_interp
+    else:  # zf_mask_grid
+        zf_tensor = ls_grid_to_tensor(
+            h_ls_grid_proc,
+            mask,
+            input_repr="zero_filled",
+            pci=pci,
+            pilot_mode=p_mode,
+        )
+        x = zf_tensor.reshape(-1).astype(np.float32, copy=False)
+
+    k_grid = np.arange(SSB_NUM_SUBCARRIERS, dtype=np.float64)[:, None]
+    l_grid = np.arange(SSB_NUM_SYMBOLS, dtype=np.float64)[None, :]
+    p_grid = np.exp(-1j * (omega_f * k_grid + dphi_t * l_grid))
+    p_576 = extract_pbch_576_from_grid(p_grid).astype(np.complex64)
+    p_576_ri = np.stack([p_576.real, p_576.imag], axis=0)[:, :, None].astype(np.float32)
+
+    y: Optional[np.ndarray] = None
+    if h_true is not None:
+        h_true_576 = extract_pbch_576_from_grid(h_true).astype(np.complex128, copy=False)
+        h_true_target = h_true_576 if n_mode == "none" else (h_true_576 / scale)
+        y = np.empty((2, PBCH_DMRS_NUM_RE, 1), dtype=np.float32)
+        y[0, :, 0] = h_true_target.real.astype(np.float32)
+        y[1, :, 0] = h_true_target.imag.astype(np.float32)
+
+    return {
+        "x": x,
+        "y": y,
+        "scale": float(scale),
+        "omega_f": float(omega_f),
+        "dphi_t": float(dphi_t),
+        "p_576_ri": p_576_ri,
+        "norm_state": norm_state,
+        "in_features": int(x.shape[0]),
+    }
+
+
+def compute_one_layer_preproc_flops(
+    pilot_mode: str,
+    input_mode: str,
+    norm_mode: str,
+) -> dict[str, int]:
+    """Return exact analytical real-valued preprocessing + inverse-phase FLOP breakdown.
+
+    Supports ``pilot_mode`` in :data:`VALID_PILOT_MODES` (144, 271, or 398 pilots).
+    Conventions match :mod:`src.baselines.complexity` (1 complex mult = 6 FLOPs,
+    1 complex add = 2 FLOPs, 1 complex MAC = 8 FLOPs). Includes ``stage_a_ref_total_flops``
+    (49,375 FLOPs from :data:`src.features.sp_frontend.STAGE_A_TOTAL_FLOPS`) for reference.
+    """
+    p_mode, in_mode, n_mode = _validate_one_layer_args(pilot_mode, input_mode, norm_mode)
+    n_pilots = num_pilots_for_mode(p_mode)
+
+    pilot_ls_flops = 6 * n_pilots
+    rms_norm_flops = (6 * n_pilots + 2) if n_mode in ("rms_only", "blind_align") else 0
+    # 140 adjacent frequency DM-RS pairs (59 + 22 + 59) + 48 inter-symbol DM-RS pairs (24 + 24)
+    blind_phase_est_flops = ((140 + 48) * 8) if n_mode == "blind_align" else 0
+    pilot_derotation_flops = (6 * n_pilots) if n_mode == "blind_align" else 0
+    if in_mode in ("ls_interp", "ls_interp_pci"):
+        freq_interp_flops = 2592 if p_mode == "dmrs_only" else 2694
+    else:
+        freq_interp_flops = 0
+    output_inv_rot_flops = (6 * PBCH_DMRS_NUM_RE) if n_mode == "blind_align" else 0
+
+    total_flops = (
+        pilot_ls_flops
+        + rms_norm_flops
+        + blind_phase_est_flops
+        + pilot_derotation_flops
+        + freq_interp_flops
+        + output_inv_rot_flops
+    )
+    return {
+        "pilot_ls_extraction": int(pilot_ls_flops),
+        "rms_norm": int(rms_norm_flops),
+        "blind_phase_est": int(blind_phase_est_flops),
+        "pilot_derotation": int(pilot_derotation_flops),
+        "freq_linear_interp": int(freq_interp_flops),
+        "output_inverse_rotation": int(output_inv_rot_flops),
+        "total_flops": int(total_flops),
+        "stage_a_ref_total_flops": 49375,
+    }
+
+
+def ls_interp_pci_flat_to_grid_6ch(
+    x: torch.Tensor,
+    grid_freq: int = 240,
+    grid_time: int = 4,
+) -> torch.Tensor:
+    """Reshape flat ``ls_interp_pci`` tensor ``[B, 2*F*T + 4]`` to ``[B, 6, F, T]``.
+
+    The first ``2 * grid_freq * grid_time`` features are reshaped to ``(Re, Im)``
+    channels ``[B, 2, F, T]``, and the trailing 4-dim ``PCI mod 4`` one-hot vector is
+    broadcast spatially across ``(F, T)`` to form ``[B, 6, F, T]``.
+    """
+    if grid_freq <= 0 or grid_time <= 0:
+        raise ValueError(
+            f"grid_freq and grid_time must be positive, got ({grid_freq}, {grid_time})."
+        )
+    if x.ndim not in (1, 2):
+        raise ValueError(
+            f"Expected 1D or 2D tensor for ls_interp_pci_flat_to_grid_6ch, "
+            f"got shape {tuple(x.shape)} (ndim={x.ndim})."
+        )
+    expected_dim = 2 * grid_freq * grid_time + 4
+    if x.shape[-1] != expected_dim:
+        raise ValueError(
+            f"Expected last dimension {expected_dim} for grid ({grid_freq}, {grid_time}), "
+            f"got {x.shape[-1]}."
+        )
+
+    x_2d = x.unsqueeze(0) if x.ndim == 1 else x
+    bsz = x_2d.shape[0]
+    n_grid = 2 * grid_freq * grid_time
+    grid_2ch = x_2d[:, :n_grid].reshape(bsz, 2, grid_freq, grid_time)
+    pci_4ch = (
+        x_2d[:, n_grid:]
+        .unsqueeze(-1)
+        .unsqueeze(-1)
+        .expand(bsz, 4, grid_freq, grid_time)
+    )
+    return torch.cat([grid_2ch, pci_4ch], dim=1)
+
+
+def flat_pilots_144_pci_to_token_grid_6ch(x: torch.Tensor) -> torch.Tensor:
+    """Reshape flat 144-RE ``flat_pilots_pci`` ``[B, 292]`` to ``[B, 6, 144, 1]``.
+
+    Maps the 144 ``Re`` and 144 ``Im`` DM-RS pilot values to channels ``0..1``
+    with shape ``[B, 2, 144, 1]``, and broadcasts the trailing 4-dim ``PCI mod 4``
+    one-hot vector across ``(144, 1)`` to form ``[B, 6, 144, 1]``.
+    """
+    if x.ndim not in (1, 2):
+        raise ValueError(
+            f"Expected 1D or 2D tensor for flat_pilots_144_pci_to_token_grid_6ch, "
+            f"got shape {tuple(x.shape)} (ndim={x.ndim})."
+        )
+    if x.shape[-1] != 292:
+        raise ValueError(
+            f"Expected last dimension 292 for flat_pilots_144_pci_to_token_grid_6ch, "
+            f"got {x.shape[-1]}."
+        )
+
+    x_2d = x.unsqueeze(0) if x.ndim == 1 else x
+    bsz = x_2d.shape[0]
+    pilots_2ch = torch.stack([x_2d[:, :144], x_2d[:, 144:288]], dim=1).unsqueeze(-1)
+    pci_4ch = (
+        x_2d[:, 288:]
+        .unsqueeze(-1)
+        .unsqueeze(-1)
+        .expand(bsz, 4, 144, 1)
+    )
+    return torch.cat([pilots_2ch, pci_4ch], dim=1)
+
+
+def flat_pilots_144_pci_to_compact_6ch(x: torch.Tensor) -> torch.Tensor:
+    """Reshape flat 144-RE ``flat_pilots_pci`` ``[B, 292]`` to ``[B, 6, 60, 3]``.
+
+    Maps the 144 ``Re`` and 144 ``Im`` DM-RS pilot values into the compact
+    ``[2, 60, 3]`` layout matching :func:`to_dmrs_compact_grid` (with the middle
+    SSS gap ``f=12..47`` on symbol ``l=2`` zero-filled), and broadcasts the
+    trailing 4-dim ``PCI mod 4`` one-hot vector across ``(60, 3)`` to form
+    ``[B, 6, 60, 3]``.
+    """
+    if x.ndim not in (1, 2):
+        raise ValueError(
+            f"Expected 1D or 2D tensor for flat_pilots_144_pci_to_compact_6ch, "
+            f"got shape {tuple(x.shape)} (ndim={x.ndim})."
+        )
+    if x.shape[-1] != 292:
+        raise ValueError(
+            f"Expected last dimension 292 for flat_pilots_144_pci_to_compact_6ch, "
+            f"got {x.shape[-1]}."
+        )
+
+    x_2d = x.unsqueeze(0) if x.ndim == 1 else x
+    bsz = x_2d.shape[0]
+    out = x_2d.new_zeros((bsz, 6, 60, 3))
+    out[:, 0, :, 0] = x_2d[:, 0:60]
+    out[:, 1, :, 0] = x_2d[:, 144:204]
+    out[:, 0, :12, 1] = x_2d[:, 60:72]
+    out[:, 1, :12, 1] = x_2d[:, 204:216]
+    out[:, 0, 48:60, 1] = x_2d[:, 72:84]
+    out[:, 1, 48:60, 1] = x_2d[:, 216:228]
+    out[:, 0, :, 2] = x_2d[:, 84:144]
+    out[:, 1, :, 2] = x_2d[:, 228:288]
+    out[:, 2:6, :, :] = x_2d[:, 288:].unsqueeze(-1).unsqueeze(-1)
+    return out
+
+
 __all__ = [
     "DMRS_ONLY_NUM_PILOTS",
     "DMRS_SSS_NUM_PILOTS",
@@ -650,18 +998,25 @@ __all__ = [
     "PBCH_DMRS_NUM_RBS",
     "PBCH_DMRS_NUM_RE",
     "VALID_INPUT_REPRS",
+    "VALID_ONE_LAYER_INPUT_MODES",
+    "VALID_ONE_LAYER_NORM_MODES",
     "VALID_PILOT_MODES",
+    "build_one_layer_input_features",
     "build_pbch_576_ls_1d_interp_features",
     "build_pilot_grid_tensor",
     "build_pilot_mask",
     "channels_per_burst_for_input_repr",
     "compute_ls_grid",
     "compute_ls_pilots",
+    "compute_one_layer_preproc_flops",
     "extract_pbch_576_from_grid",
+    "flat_pilots_144_pci_to_compact_6ch",
+    "flat_pilots_144_pci_to_token_grid_6ch",
     "get_pilot_indices",
     "get_pilot_indices_and_symbols",
     "interpolate_ls_grid",
     "ls_grid_to_tensor",
+    "ls_interp_pci_flat_to_grid_6ch",
     "num_pilots_for_mode",
     "scatter_pbch_576_to_grid",
     "to_dmrs_compact_grid",
