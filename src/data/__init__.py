@@ -28,6 +28,13 @@ from src.data.dataset import (
     split_realization_ids,
     verify_no_data_leakage,
 )
+from src.data.hybrid_augmentation import (
+    HybridTimeDomainTrainDataset,
+    TimeDomainOnlineAugmenter,
+    apply_time_domain_online_augmentation,
+    generate_fixed_eval_split,
+    generate_time_domain_base_bank,
+)
 
 from src.data import nrdump
 from src.data.nrdump import (
@@ -48,6 +55,7 @@ from src.data.nrdump import (
 __all__ = [
     "ChannelConfig",
     "EXPECTED_40MS_SAMPLES",
+    "HybridTimeDomainTrainDataset",
     "INT16_NORM",
     "NRDumpCapture",
     "NRDumpWindowMetadata",
@@ -65,8 +73,10 @@ __all__ = [
     "SUPPORTED_TDL_MODELS",
     "SionnaSSBChannelGenerator",
     "SionnaStreamingDataset",
+    "TimeDomainOnlineAugmenter",
     "VALID_SPLITS",
     "WINDOW_20MS_SAMPLES",
+    "apply_time_domain_online_augmentation",
     "assign_splits",
     "assign_stratified_splits",
     "build_sync_config_from_json",
@@ -74,6 +84,8 @@ __all__ = [
     "export_dataset_cache",
     "generate_channel_batch",
     "generate_default_tx_grid_batch",
+    "generate_fixed_eval_split",
+    "generate_time_domain_base_bank",
     "load_nrdump_capture",
     "load_nrdump_dataset",
     "nrdump",

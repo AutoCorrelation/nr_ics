@@ -10,11 +10,20 @@ import torch
 
 from src.baselines.sionna_estimators import SionnaSSBEstimatorSuite
 from src.features.pilots import _normalize_batch_meta
-from src.standard.bch import pbch_decode_batch
+from src.standard.bch import (
+    BCH_E,
+    BCH_N,
+    BCH_PAYLOAD_BITS,
+    _G_TABLE,
+    _get_device_tables,
+    _get_rx_blocks,
+    bch_payload_deinterleave,
+)
 from src.standard.sequences import (
     NUM_PBCH_DATA_RES,
     NUM_SSB_SUBCARRIERS,
     NUM_SSB_SYMBOLS,
+    gold_sequence_batch,
     ssb_re_masks,
 )
 from src.utils.device import resolve_device
@@ -204,23 +213,42 @@ def decode_pbch_with_ce(
     )
     evm_pct = pbch_evm_percent(eq_syms)
 
-    payload_out = torch.empty((batch_size, 32), device=dev, dtype=torch.int64)
-    crc_out = torch.empty((batch_size,), device=dev, dtype=torch.bool)
+    dev_str = resolve_device(dev)
+    demapper, polar_dec = _get_rx_blocks(dev_str, int(list_size))
+    tables = _get_device_tables(dev_str)
+    l_max_int = int(l_max)
+    if l_max_int not in (4, 8, 64):
+        raise ValueError(f"l_max must be in {{4, 8, 64}}, got {l_max}.")
 
-    unique_pcis = torch.unique(pci_t).tolist()
-    for pci_val in unique_pcis:
-        sel = torch.nonzero(pci_t == int(pci_val), as_tuple=True)[0]
-        p_hat, c_ok = pbch_decode_batch(
-            eq_syms[sel],
-            pci=int(pci_val),
-            ssb_index=ssb_t[sel],
-            l_max=int(l_max),
-            noise_var=no_eff[sel],
-            list_size=int(list_size),
-            device=dev,
-        )
-        payload_out[sel] = p_hat
-        crc_out[sel] = c_ok
+    pos_t = tables["scr_pos_64"] if l_max_int == 64 else tables["scr_pos_4_8"]
+    m_len = int(pos_t.numel())
+    num_hyp = 4 if l_max_int == 4 else 8
+    gold_len = max(4 * m_len, num_hyp * BCH_E)
+
+    # Single batched Gold call across mixed PCIs (same c_init=pci for PBCH & BCH scrambling)
+    c_pci = gold_sequence_batch(gold_len, c_init=pci_t, device=dev, dtype=torch.int64)
+    nu_ssb = ssb_t % num_hyp
+    pbch_offsets = nu_ssb.unsqueeze(1) * BCH_E + torch.arange(BCH_E, device=dev, dtype=torch.int64).unsqueeze(0)
+    scr_pbch = torch.gather(c_pci, 1, pbch_offsets)
+
+    llr_scr = demapper(eq_syms.to(device=dev, dtype=torch.complex64), no_eff.to(device=dev, dtype=torch.float32))
+    llr_e = llr_scr * (1.0 - 2.0 * scr_pbch.to(dtype=llr_scr.dtype))
+
+    llr_y = torch.zeros((batch_size, BCH_N), device=dev, dtype=llr_e.dtype)
+    llr_y.index_add_(1, tables["rep_idx"], llr_e)
+    llr_d = llr_y[:, tables["ind_sb_inv"]]
+
+    u_il_hat, crc_ok_raw = polar_dec(llr_d)
+    a_scr_hat = u_il_hat[:, tables["ind_iil_inv"]][:, :BCH_PAYLOAD_BITS].to(dtype=torch.int64)
+
+    nu_bch = (2 * a_scr_hat[:, _G_TABLE[7]] + a_scr_hat[:, _G_TABLE[8]]).to(torch.int64)
+    bch_offsets = nu_bch.unsqueeze(1) * m_len + torch.arange(m_len, device=dev, dtype=torch.int64).unsqueeze(0)
+    s_bch = torch.gather(c_pci, 1, bch_offsets)
+    a_bar_hat = a_scr_hat.clone()
+    a_bar_hat[:, pos_t] = a_bar_hat[:, pos_t] ^ s_bch
+
+    payload_out = bch_payload_deinterleave(a_bar_hat, l_max=l_max_int)
+    crc_out = crc_ok_raw.to(dtype=torch.bool)
 
     sfn_lsb = (
         (payload_out[:, 24] << 3)

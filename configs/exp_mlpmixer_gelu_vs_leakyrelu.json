@@ -1,0 +1,55 @@
+{
+  "experiment_name": "mlpmixer_gelu_vs_leakyrelu",
+  "seed": 42,
+  "device": "auto",
+  "channel_config": "configs/phy_3p5g_1t1r.json",
+  "dataset": {
+    "train_base_path": "data/processed/ssb_3p5g_1t1r_time_train_base.pt",
+    "val_path": "data/processed/ssb_3p5g_1t1r_time_val.pt",
+    "test_path": "data/processed/ssb_3p5g_1t1r_time_test.pt",
+    "num_train_base": 12288,
+    "num_val": 2048,
+    "num_test": 4096,
+    "gen_batch_size": 64,
+    "enable_random_phase": true
+  },
+  "features": {
+    "pilot_modes": ["dmrs_only", "dmrs_sss"],
+    "input_repr": "interp_mask_3ch",
+    "normalize": "rms_only"
+  },
+  "model": {
+    "name": "mlp_mixer",
+    "in_channels": 3,
+    "out_channels": 2,
+    "grid_shape": [240, 4],
+    "patch_size": [12, 1],
+    "num_layers": 4,
+    "hidden_dim": 64,
+    "tokens_mlp_dim": 64,
+    "channels_mlp_dim": 256,
+    "dropout": 0.0,
+    "global_residual": true,
+    "variants": [
+      {"tag": "gelu", "activation": "gelu", "negative_slope": 0.125},
+      {"tag": "leaky_relu_0p125", "activation": "leaky_relu", "negative_slope": 0.125}
+    ]
+  },
+  "training": {
+    "loss": "nmse_pbch_linear",
+    "epochs": 100,
+    "batch_size": 64,
+    "lr": 0.001,
+    "min_lr": 0.00001,
+    "warmup_epochs": 5,
+    "weight_decay": 0.0001,
+    "betas": [0.9, 0.999],
+    "grad_clip_norm": 1.0,
+    "checkpoint_dir": "models/mlpmixer_gelu_vs_leakyrelu"
+  },
+  "evaluation": {
+    "output_dir": "reports/mlpmixer_gelu_vs_leakyrelu",
+    "eval_batch_size": 64,
+    "nrdump_snr_offsets_db": [null, 20.0, 15.0, 10.0, 5.0, 0.0, -5.0, -10.0]
+  }
+}
