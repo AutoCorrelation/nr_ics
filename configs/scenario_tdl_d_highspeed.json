@@ -1,0 +1,18 @@
+{
+  "scenario": "tdl_d_highspeed",
+  "seed": 42,
+  "tdl_model": "D",
+  "delay_spread_range_s": [3e-08, 1e-07],
+  "speed_range_kmh": [120.0, 300.0],
+  "carrier_frequency_hz": 3500000000.0,
+  "scs_hz": 30000.0,
+  "grid_mode": "pbch_symbols",
+  "apply_impairments": true,
+  "sto_max_samples": 6.0,
+  "sto_n_fft": 512,
+  "cfo_max_deg_per_sym": 25.0,
+  "stratify_pci": true,
+  "eval": {
+    "snr_sweep_db": [-12, -10, -8, -6, -4, -2, 0, 5, 10, 15, 20, 25, 30]
+  }
+}

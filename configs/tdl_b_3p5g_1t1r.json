@@ -1,0 +1,36 @@
+{
+  "seed": 42,
+  "pci": 0,
+  "grid_mode": "pbch_symbols",
+  "carrier_frequency_hz": 3500000000.0,
+  "scs_hz": 30000.0,
+  "num_train": 36000,
+  "num_val": 4000,
+  "num_test": 4000,
+  "tdl_model": "B",
+  "delay_spread_s": 1e-07,
+  "speed_kmh": 30.0,
+  "nonstationary_drift": true,
+  "model": {
+    "num_heads_1": 60,
+    "num_heads_2": 3,
+    "d_ffn_mult": 4,
+    "dropout": 0.1,
+    "filter_mode": "global_token",
+    "loss_type": "mse",
+    "huber_delta": 1.0,
+    "lr": 0.0003,
+    "batch_size": 256,
+    "epochs": 120,
+    "patience": 15,
+    "ra_ranks_list": [
+      [72],
+      [72, 36],
+      [72, 36, 14]
+    ]
+  },
+  "eval": {
+    "snr_sweep_db": [0, 5, 10, 15, 20, 25, 30],
+    "snr_mismatch_train_db": [0, 15, 30]
+  }
+}

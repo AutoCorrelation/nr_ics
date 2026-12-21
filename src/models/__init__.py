@@ -1,27 +1,15 @@
-"""AI/ML channel estimation models and registry."""
+"""A-MMSE and RA-A-MMSE neural filtering models and complex losses."""
 
-from src.models.base import (
-    MODEL_REGISTRY,
-    BaseSSBChannelEstimator,
-    build_model,
-    count_parameters,
-    register_model,
-)
-from src.models.mlp_mixer import (
-    VALID_ACTIVATIONS,
-    MLPBlock,
-    MLPMixerSSBEstimator,
-    MixerBlock,
-)
+from src.models.ammse import AMMSEModel, TokenWiseResidualFC, TransformerEncoderBlock
+from src.models.losses import build_loss, complex_huber_loss, complex_mse_loss
+from src.models.ra_ammse import RAModule
 
 __all__ = [
-    "BaseSSBChannelEstimator",
-    "MLPMixerSSBEstimator",
-    "MODEL_REGISTRY",
-    "MLPBlock",
-    "MixerBlock",
-    "VALID_ACTIVATIONS",
-    "build_model",
-    "count_parameters",
-    "register_model",
+    "AMMSEModel",
+    "RAModule",
+    "TokenWiseResidualFC",
+    "TransformerEncoderBlock",
+    "build_loss",
+    "complex_huber_loss",
+    "complex_mse_loss",
 ]

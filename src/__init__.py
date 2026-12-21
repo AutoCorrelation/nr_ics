@@ -1,3 +1,1 @@
-"""GPU-native 5G NR initial access PHY and channel estimation package."""
-
-__version__ = "0.2.0"
+"""5G NR Initial Cell Search / SSB Attention-Aided MMSE channel estimation."""

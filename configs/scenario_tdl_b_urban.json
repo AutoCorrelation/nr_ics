@@ -1,0 +1,18 @@
+{
+  "scenario": "tdl_b_urban",
+  "seed": 42,
+  "tdl_model": "B",
+  "delay_spread_range_s": [1e-07, 3e-07],
+  "speed_range_kmh": [5.0, 40.0],
+  "carrier_frequency_hz": 3500000000.0,
+  "scs_hz": 30000.0,
+  "grid_mode": "pbch_symbols",
+  "apply_impairments": true,
+  "sto_max_samples": 6.0,
+  "sto_n_fft": 512,
+  "cfo_max_deg_per_sym": 25.0,
+  "stratify_pci": true,
+  "eval": {
+    "snr_sweep_db": [-12, -10, -8, -6, -4, -2, 0, 5, 10, 15, 20, 25, 30]
+  }
+}
