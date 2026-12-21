@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nr-ics"
+version = "0.1.0"
+description = "Attention-Aided MMSE Channel Estimation for 5G NR SSB/PBCH DM-RS"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

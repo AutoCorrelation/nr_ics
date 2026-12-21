@@ -1,7 +1,33 @@
+# Python & Environments
 .venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
-data/generated/
-results/
-artifacts/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+.env
+
+# Data (keep folder structure, ignore generated/large files)
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/external/*
+!data/external/.gitkeep
+
+# Models & Reports (keep folder structure, ignore outputs)
+models/*
+!models/.gitkeep
+reports/*
+!reports/.gitkeep
+!reports/figures/
+reports/figures/*
+!reports/figures/.gitkeep
+
+# Notebooks checkpoints
+.ipynb_checkpoints/

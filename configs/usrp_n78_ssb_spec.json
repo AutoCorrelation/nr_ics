@@ -1,0 +1,53 @@
+{
+  "name": "usrp_n78_ssb_initial_access",
+  "description": "USRP-based 5G NR UE Initial Access (SSB reception, n78 3.5 GHz) baseline harness specification.",
+  "phy": {
+    "operating_band": "n78",
+    "carrier_frequency_hz": 3500000000.0,
+    "band_range_mhz": [3300, 3800],
+    "numerology_mu": 1,
+    "scs_hz": 30000.0,
+    "n_fft": 512,
+    "sampling_rate_hz": 15360000.0,
+    "master_clock_rate_recommended_mhz": [184.32, 61.44],
+    "sample_time_ns": 65.1041666667,
+    "cp_samples_normal": 72,
+    "cp_samples_sym0_sym7": 88,
+    "cp_duration_normal_us": 4.6875,
+    "ssb_subcarriers": 240,
+    "ssb_rbs": 20,
+    "ssb_bandwidth_mhz": 7.2,
+    "guard_subcarriers_each_side": 136,
+    "occupancy_ratio": 0.46875
+  },
+  "impairments": {
+    "initial_before_sync": {
+      "sto": "random_delay",
+      "cfo_hz_range": [-4000.0, 4000.0],
+      "cfo_ppm_range_at_3p5g": [-1.14, 1.14],
+      "cfo_scs_ratio_pct": [-13.33, 13.33]
+    },
+    "residual_after_sync": {
+      "sto_ref": "3GPP TS 38.133",
+      "sto_max_ns": 260.42,
+      "sto_max_tc": 512,
+      "sto_max_samples_at_nfft512": 4.0,
+      "cfo_ref": "3GPP TS 38.101-1",
+      "cfo_max_hz": 350.0,
+      "cfo_max_ppm_at_3p5g": 0.1,
+      "cfo_max_scs_ratio_pct": 1.1667,
+      "cfo_max_deg_per_sym": 4.2,
+      "ssb_edge_phase_turns_approx": 1.875
+    }
+  },
+  "validation_roadmap": {
+    "step1_pbch_channel_estimation_only": {
+      "input": "Bypass sync; inject Residual STO=±4 samples (@ N_fft=512), Residual CFO=±350 Hz (±4.2 deg/sym)",
+      "pass_criteria": "MIB CRC Pass (BLER <= 1% at target SNR)"
+    },
+    "step2_full_initial_access": {
+      "input": "Random time delay + Initial CFO=±3~4 kHz",
+      "pass_criteria": "Post-PSS/SSS residual error converges within ±4 samples / ±350 Hz and MIB CRC Pass"
+    }
+  }
+}
