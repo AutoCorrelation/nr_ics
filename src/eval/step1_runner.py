@@ -140,6 +140,8 @@ def train_ammse_ls2d_step1(
         num_layers_2=int(cfg.get("num_layers_2", 1)),
         dropout=0.0,
         filter_mode="global_token",
+        encoder_type=str(cfg.get("encoder_type", "transformer")),
+        d_token_mix=int(cfg.get("d_token_mix", 128)),
     ).to(dev)
 
     lr = float(cfg.get("lr", 4e-4))

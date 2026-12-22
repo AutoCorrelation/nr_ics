@@ -63,6 +63,49 @@ class TransformerEncoderBlock(nn.Module):
         return x
 
 
+class MixerEncoderBlock(nn.Module):
+    """MLP-Mixer encoder block (Tolstikhin et al., NeurIPS 2021) replacing Self-Attention.
+
+    Replaces O(S^2 * C) MultiheadAttention with an O(S * D_S * C) Token-Mixing MLP
+    followed by a Channel-Mixing MLP, preserving the exact (B, S, C) interface.
+    """
+
+    def __init__(
+        self,
+        num_tokens: int,
+        d_model: int,
+        d_token_mix: int = 128,
+        d_channel_mix: int = 576,
+        dropout: float = 0.0,
+    ) -> None:
+        super().__init__()
+        self.norm1 = nn.LayerNorm(d_model, eps=1e-6)
+        self.token_mlp = nn.Sequential(
+            nn.Linear(num_tokens, d_token_mix),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_token_mix, num_tokens),
+            nn.Dropout(dropout),
+        )
+        self.norm2 = nn.LayerNorm(d_model, eps=1e-6)
+        self.channel_mlp = nn.Sequential(
+            nn.Linear(d_model, d_channel_mix),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_channel_mix, d_model),
+            nn.Dropout(dropout),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # Token-Mixing MLP along sequence dimension S = 2*L
+        y = self.norm1(x).transpose(1, 2)
+        y = self.token_mlp(y).transpose(1, 2)
+        x = x + y
+        # Channel-Mixing MLP along feature dimension C = d_model
+        x = x + self.channel_mlp(self.norm2(x))
+        return x
+
+
 class TokenWiseResidualFC(nn.Module):
     """Memory-efficient token-wise Residual FC decoder for large SSB grids."""
 
@@ -104,6 +147,7 @@ class AMMSEModel(nn.Module):
     """
 
     VALID_FILTER_MODES = {"global_token", "trainable_shared", "per_sample", "hybrid"}
+    VALID_ENCODER_TYPES = {"transformer", "mlp_mixer"}
 
     def __init__(
         self,
@@ -117,11 +161,17 @@ class AMMSEModel(nn.Module):
         num_layers_2: int = 1,
         dropout: float = 0.1,
         filter_mode: str = "global_token",
+        encoder_type: str = "transformer",
+        d_token_mix: int = 128,
     ) -> None:
         super().__init__()
         if filter_mode not in self.VALID_FILTER_MODES:
             raise ValueError(
                 f"Invalid filter_mode {filter_mode!r}. Expected one of {sorted(self.VALID_FILTER_MODES)}"
+            )
+        if encoder_type not in self.VALID_ENCODER_TYPES:
+            raise ValueError(
+                f"Invalid encoder_type {encoder_type!r}. Expected one of {sorted(self.VALID_ENCODER_TYPES)}"
             )
 
         self.num_pilots = num_pilots
@@ -132,6 +182,8 @@ class AMMSEModel(nn.Module):
         self.num_heads_2 = n_symbols if num_heads_2 is None else num_heads_2
         self.d_ffn = num_pilots * d_ffn_mult
         self.filter_mode = filter_mode
+        self.encoder_type = encoder_type
+        self.d_token_mix = int(d_token_mix)
 
         # Embedding and positional symmetry breaking for token-wise decoder
         self.embedding = nn.Linear(1, n_subcarriers, bias=False)
@@ -139,32 +191,33 @@ class AMMSEModel(nn.Module):
 
         # Disable dropout in global_token mode (B=1) to prevent injecting noise into W
         effective_dropout = 0.0 if filter_mode == "global_token" else dropout
+        num_tokens = 2 * num_pilots
+
+        def _make_block(d_model: int, num_heads: int) -> nn.Module:
+            if encoder_type == "mlp_mixer":
+                return MixerEncoderBlock(
+                    num_tokens=num_tokens,
+                    d_model=d_model,
+                    d_token_mix=self.d_token_mix,
+                    d_channel_mix=self.d_ffn,
+                    dropout=effective_dropout,
+                )
+            return TransformerEncoderBlock(
+                d_model=d_model,
+                num_heads=num_heads,
+                d_ffn=self.d_ffn,
+                dropout=effective_dropout,
+            )
 
         # Stage 1: Frequency Encoder
         self.freq_encoder = nn.ModuleList(
-            [
-                TransformerEncoderBlock(
-                    d_model=n_subcarriers,
-                    num_heads=self.num_heads_1,
-                    d_ffn=self.d_ffn,
-                    dropout=effective_dropout,
-                )
-                for _ in range(num_layers_1)
-            ]
+            [_make_block(d_model=n_subcarriers, num_heads=self.num_heads_1) for _ in range(num_layers_1)]
         )
 
         # Stage 2: Temporal Encoder
         self.proj = nn.Linear(n_subcarriers, self.nm)
         self.temp_encoder = nn.ModuleList(
-            [
-                TransformerEncoderBlock(
-                    d_model=self.nm,
-                    num_heads=self.num_heads_2,
-                    d_ffn=self.d_ffn,
-                    dropout=effective_dropout,
-                )
-                for _ in range(num_layers_2)
-            ]
+            [_make_block(d_model=self.nm, num_heads=self.num_heads_2) for _ in range(num_layers_2)]
         )
 
         # Token-wise Residual FC decoder
@@ -262,3 +315,128 @@ class AMMSEModel(nn.Module):
         """Apply fixed linear filter W (NM, L) to pilots r_p (B, L) via single matmul."""
         r_p_c = _to_complex_pilots(r_p)
         return r_p_c @ W.T
+
+
+class PatchMixerAMMSE(nn.Module):
+    """Patch-encoded MLP-Mixer A-MMSE linear filter generator (no positional encoding).
+
+    Converts a 2D interpolated grid ``(B_enc, 2, N=240, M=3)`` into non-overlapping patches
+    of size ``(patch_f, patch_t)`` (e.g., ``(12, 3)`` -> 20 tokens, ``(12, 1)`` -> 60 tokens),
+    processes them with ``MixerEncoderBlock`` layers without positional encoding, and
+    projects each patch token to its corresponding columns of ``W in C^{NM x NM}``.
+    """
+
+    VALID_FILTER_MODES = {"global_token", "per_sample"}
+
+    def __init__(
+        self,
+        n_subcarriers: int = 240,
+        n_symbols: int = 3,
+        patch_size: tuple[int, int] = (12, 3),
+        d_model: int = 128,
+        d_token_mix: int = 64,
+        d_channel_mix: int = 256,
+        num_layers: int = 2,
+        dropout: float = 0.0,
+        filter_mode: str = "global_token",
+    ) -> None:
+        super().__init__()
+        if filter_mode not in self.VALID_FILTER_MODES:
+            raise ValueError(
+                f"Invalid filter_mode {filter_mode!r}. Expected one of {sorted(self.VALID_FILTER_MODES)}"
+            )
+        pf, pt = int(patch_size[0]), int(patch_size[1])
+        if n_subcarriers % pf != 0 or n_symbols % pt != 0:
+            raise ValueError(
+                f"Grid ({n_subcarriers}, {n_symbols}) must be divisible by patch_size ({pf}, {pt})."
+            )
+
+        self.n_subcarriers = n_subcarriers
+        self.n_symbols = n_symbols
+        self.nm = n_subcarriers * n_symbols
+        self.patch_size = (pf, pt)
+        self.n_patches_f = n_subcarriers // pf
+        self.n_patches_t = n_symbols // pt
+        self.num_tokens = self.n_patches_f * self.n_patches_t
+        self.patch_re = pf * pt
+        self.d_model = int(d_model)
+        self.filter_mode = filter_mode
+
+        # Patch embedding without positional encoding (Conv2d stride == kernel_size)
+        self.patch_embed = nn.Conv2d(2, self.d_model, kernel_size=(pf, pt), stride=(pf, pt))
+
+        effective_dropout = 0.0 if filter_mode == "global_token" else dropout
+        self.blocks = nn.ModuleList(
+            [
+                MixerEncoderBlock(
+                    num_tokens=self.num_tokens,
+                    d_model=self.d_model,
+                    d_token_mix=int(d_token_mix),
+                    d_channel_mix=int(d_channel_mix),
+                    dropout=effective_dropout,
+                )
+                for _ in range(num_layers)
+            ]
+        )
+        self.norm = nn.LayerNorm(self.d_model, eps=1e-6)
+
+        # Map each patch token -> (2, patch_re, NM) columns of W
+        self.head = nn.Linear(self.d_model, 2 * self.patch_re * self.nm)
+        nn.init.normal_(self.head.weight, mean=0.0, std=1e-3)
+        nn.init.zeros_(self.head.bias)
+
+        self.global_token = nn.Parameter(torch.randn(1, 2, n_subcarriers, n_symbols) * 0.02)
+
+    def _vec_to_2d_grid(self, h_init: torch.Tensor) -> torch.Tensor:
+        """Convert complex (B, NM) column-major vector to real (B, 2, N, M) grid."""
+        h_c = _to_complex_pilots(h_init)
+        B = h_c.shape[0]
+        grid = h_c.reshape(B, self.n_symbols, self.n_subcarriers).transpose(1, 2).contiguous()
+        return torch.stack([grid.real.float(), grid.imag.float()], dim=1)
+
+    def _tokens_to_filter(self, grid_2d: torch.Tensor) -> torch.Tensor:
+        """Encode (B_enc, 2, N, M) -> complex filter W of shape (B_enc, NM, NM)."""
+        B_enc = grid_2d.shape[0]
+        # (B_enc, d_model, n_pf, n_pt) -> (B_enc, S, d_model)
+        x = self.patch_embed(grid_2d)
+        x = x.permute(0, 2, 3, 1).reshape(B_enc, self.num_tokens, self.d_model)
+        for blk in self.blocks:
+            x = blk(x)
+        x = self.norm(x)
+
+        # (B_enc, n_pf, n_pt, 2, pf, pt, NM) -> (B_enc, 2, N, M, NM) -> column-major (B_enc, NM, NM)
+        pf, pt = self.patch_size
+        y = self.head(x).reshape(B_enc, self.n_patches_f, self.n_patches_t, 2, pf, pt, self.nm)
+        # Reorder to (B_enc, 2, n_pt, pt, n_pf, pf, NM) so (M, N) flattens to column-major NM
+        y = y.permute(0, 3, 2, 5, 1, 4, 6).reshape(B_enc, 2, self.nm, self.nm)
+        w_real = y[:, 0].transpose(-1, -2)  # (B_enc, NM_out, NM_in)
+        w_imag = y[:, 1].transpose(-1, -2)
+        return torch.complex(w_real.float(), w_imag.float())
+
+    def generate_filter(self, h_init: torch.Tensor) -> torch.Tensor:
+        if self.filter_mode == "global_token":
+            return self._tokens_to_filter(self.global_token)
+        return self._tokens_to_filter(self._vec_to_2d_grid(h_init))
+
+    def forward(self, h_init: torch.Tensor) -> torch.Tensor:
+        h_c = _to_complex_pilots(h_init)
+        W = self.generate_filter(h_init)
+        if W.shape[0] == 1:
+            return h_c @ W[0].T
+        return torch.bmm(W, h_c.unsqueeze(-1)).squeeze(-1)
+
+    @torch.no_grad()
+    def export_linear_filter(self) -> torch.Tensor:
+        was_training = self.training
+        self.eval()
+        try:
+            if self.filter_mode != "global_token":
+                raise ValueError("export_linear_filter() is only supported in 'global_token' mode.")
+            return self._tokens_to_filter(self.global_token).squeeze(0).detach()
+        finally:
+            if was_training:
+                self.train()
+
+    @staticmethod
+    def apply_linear_filter(W: torch.Tensor, h_init: torch.Tensor) -> torch.Tensor:
+        return AMMSEModel.apply_linear_filter(W, h_init)

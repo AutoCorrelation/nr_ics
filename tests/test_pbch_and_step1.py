@@ -16,7 +16,7 @@ from src.eval.step1_runner import (
     evaluate_step1_nmse_and_bler,
     train_ammse_ls2d_step1,
 )
-from src.models.ammse import AMMSEModel
+from src.models.ammse import AMMSEModel, PatchMixerAMMSE
 from src.models.losses import pbch_masked_nmse_loss
 from src.standard.pbch import (
     BCH_MIB_BITS,
@@ -202,3 +202,66 @@ def test_hinit_plugin_lmmse_and_step1_smoke() -> None:
     assert "Perfect CSI [Ref]" in methods
     perf_row = [r for r in rows if r["method"] == "Perfect CSI [Ref]"][0]
     assert perf_row["bler"] == 0.0
+
+
+def test_ammse_mlp_mixer_encoder_equivalence_and_grad() -> None:
+    """Verify AMMSEModel(encoder_type='mlp_mixer') matches linear matmul and backpropagates cleanly."""
+    torch.manual_seed(42)
+    model = AMMSEModel(
+        num_pilots=144,
+        n_subcarriers=240,
+        n_symbols=3,
+        d_ffn_mult=2,
+        filter_mode="global_token",
+        encoder_type="mlp_mixer",
+        d_token_mix=64,
+    )
+    r_p = torch.complex(torch.randn(4, 144), torch.randn(4, 144))
+    h_true = torch.complex(torch.randn(4, 720), torch.randn(4, 720))
+
+    h_pred = model(r_p)
+    assert h_pred.shape == (4, 720)
+    loss = (h_pred - h_true).abs().square().mean()
+    loss.backward()
+
+    # Ensure Mixer parameters received gradients
+    has_grad = any(p.grad is not None and p.grad.abs().sum().item() > 0 for p in model.freq_encoder.parameters())
+    assert has_grad
+
+    # Exported linear filter must exactly match model forward
+    W = model.export_linear_filter()
+    assert W.shape == (720, 144)
+    with torch.no_grad():
+        assert torch.allclose(model(r_p), AMMSEModel.apply_linear_filter(W, r_p), atol=1e-5)
+
+
+@pytest.mark.parametrize("patch_size,expected_tokens", [((12, 3), 20), ((12, 1), 60)])
+def test_patch_mixer_ammse_shapes_and_linear_equivalence(
+    patch_size: tuple[int, int], expected_tokens: int
+) -> None:
+    """Verify PatchMixerAMMSE (no pos_emb) for 12x3 and 12x1 patches."""
+    torch.manual_seed(42)
+    model = PatchMixerAMMSE(
+        n_subcarriers=240,
+        n_symbols=3,
+        patch_size=patch_size,
+        d_model=64,
+        d_token_mix=32,
+        d_channel_mix=128,
+        num_layers=2,
+        filter_mode="global_token",
+    )
+    assert model.num_tokens == expected_tokens
+    h_init = torch.complex(torch.randn(4, 720), torch.randn(4, 720))
+    h_true = torch.complex(torch.randn(4, 720), torch.randn(4, 720))
+
+    h_pred = model(h_init)
+    assert h_pred.shape == (4, 720)
+    loss = (h_pred - h_true).abs().square().mean()
+    loss.backward()
+    assert model.global_token.grad is not None
+
+    W = model.export_linear_filter()
+    assert W.shape == (720, 720)
+    with torch.no_grad():
+        assert torch.allclose(model(h_init), PatchMixerAMMSE.apply_linear_filter(W, h_init), atol=1e-5)
