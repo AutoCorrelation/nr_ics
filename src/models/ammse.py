@@ -198,7 +198,7 @@ class AMMSEModel(nn.Module):
         w_ri = self.decoder(x)  # (B, 2, L, NM)
         w_real = w_ri[:, 0].transpose(-1, -2)  # (B, NM, L)
         w_imag = w_ri[:, 1].transpose(-1, -2)  # (B, NM, L)
-        return torch.complex(w_real, w_imag)
+        return torch.complex(w_real.float(), w_imag.float())
 
     def generate_filter(self, r_p: torch.Tensor) -> torch.Tensor:
         """Generate complex linear filter(s) of shape (1, NM, L) or (B, NM, L)."""

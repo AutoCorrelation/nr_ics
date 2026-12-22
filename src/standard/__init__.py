@@ -1,5 +1,22 @@
-"""3GPP TS 38.211 SSB, PBCH, and PBCH DM-RS specifications."""
+"""3GPP TS 38.211/38.212 SSB, PBCH, and PBCH DM-RS specifications."""
 
+from src.standard.pbch import (
+    BCH_CRC_BITS,
+    BCH_E,
+    BCH_K,
+    BCH_MIB_BITS,
+    BCH_N,
+    BCH_PAYLOAD_BITS,
+    NUM_PBCH_DATA_RES,
+    bch_payload_generate,
+    equalize_pbch_siso,
+    extract_pbch_re_multi_pci,
+    gold_sequence_batch,
+    normalize_nrdump_scalar,
+    pbch_decode_multi_pci,
+    pbch_encode_multi_pci,
+    pbch_evm_percent,
+)
 from src.standard.ssb import (
     SSBGridSpec,
     generate_gold_sequence,
@@ -11,11 +28,26 @@ from src.standard.ssb import (
 )
 
 __all__ = [
+    "BCH_CRC_BITS",
+    "BCH_E",
+    "BCH_K",
+    "BCH_MIB_BITS",
+    "BCH_N",
+    "BCH_PAYLOAD_BITS",
+    "NUM_PBCH_DATA_RES",
     "SSBGridSpec",
+    "bch_payload_generate",
+    "equalize_pbch_siso",
+    "extract_pbch_re_multi_pci",
     "generate_gold_sequence",
     "generate_pbch_dmrs",
     "generate_pss",
     "generate_sss",
+    "gold_sequence_batch",
+    "normalize_nrdump_scalar",
+    "pbch_decode_multi_pci",
+    "pbch_encode_multi_pci",
+    "pbch_evm_percent",
     "unvec_grid",
     "vec_grid",
 ]

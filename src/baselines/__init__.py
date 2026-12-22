@@ -2,6 +2,8 @@ from src.baselines.estimators import (
     DEFAULT_OAI_FILT8_COEFFS,
     Q14_SCALE,
     Empirical2DLMMSELowerBound,
+    HInitPluginLMMSE2DEstimator,
+    LS2DLinearEstimator,
     LSChannelEstimator,
     MultiShiftEstimatorWrapper,
     NominalMismatchedLMMSE2DEstimator,
@@ -15,6 +17,8 @@ from src.baselines.estimators import (
 __all__ = [
     "DEFAULT_OAI_FILT8_COEFFS",
     "Empirical2DLMMSELowerBound",
+    "HInitPluginLMMSE2DEstimator",
+    "LS2DLinearEstimator",
     "LSChannelEstimator",
     "MultiShiftEstimatorWrapper",
     "NominalMismatchedLMMSE2DEstimator",

@@ -573,3 +573,164 @@ class MultiShiftEstimatorWrapper:
         if out is None:
             raise ValueError("Empty batch passed to MultiShiftEstimatorWrapper.estimate().")
         return out
+
+
+class LS2DLinearEstimator:
+    """Linear 2D LS interpolator: 1D comb-4 on PBCH/DMRS segments + temporal avg across SSS gap.
+
+    For SSB symbol 1 and 3, performs standard 1D comb-4 linear interpolation.
+    For SSB symbol 2, performs 1D linear interpolation independently on the left
+    (``k=0..47``) and right (``k=192..239``) pilot segments, and fills the central
+    SSS + guard gap (``k=48..191``) with the linear average of symbol 1 and symbol 3.
+    """
+
+    def __init__(
+        self,
+        spec: SSBGridSpec,
+        boundary_mode: str = "hold",
+        use_q14: bool = False,
+    ) -> None:
+        if boundary_mode not in ("hold", "extrap"):
+            raise ValueError(
+                f"boundary_mode must be 'hold' or 'extrap', got {boundary_mode!r}"
+            )
+        self.spec = spec
+        self.boundary_mode = boundary_mode
+        self.use_q14 = bool(use_q14)
+        N = spec.n_subcarriers
+        M = spec.n_symbols
+        L = spec.num_pilots
+
+        W_ls2d = torch.zeros((N * M, L), dtype=torch.float32)
+
+        def _fill_1d_segment(
+            row_offset: int,
+            k_range: range,
+            p_k: list[int],
+            p_cols: list[int],
+        ) -> None:
+            L_seg = len(p_k)
+            for k in k_range:
+                row = row_offset + k
+                if k <= p_k[0]:
+                    if k < p_k[0] and boundary_mode == "extrap" and L_seg >= 2:
+                        k0, k1 = p_k[0], p_k[1]
+                        alpha = float(k - k0) / float(k1 - k0)
+                        W_ls2d[row, p_cols[0]] = 1.0 - alpha
+                        W_ls2d[row, p_cols[1]] = alpha
+                    else:
+                        W_ls2d[row, p_cols[0]] = 1.0
+                elif k >= p_k[-1]:
+                    if k > p_k[-1] and boundary_mode == "extrap" and L_seg >= 2:
+                        k0, k1 = p_k[-2], p_k[-1]
+                        alpha = float(k - k0) / float(k1 - k0)
+                        W_ls2d[row, p_cols[-2]] = 1.0 - alpha
+                        W_ls2d[row, p_cols[-1]] = alpha
+                    else:
+                        W_ls2d[row, p_cols[-1]] = 1.0
+                else:
+                    for i in range(L_seg - 1):
+                        k0, k1 = p_k[i], p_k[i + 1]
+                        if k0 <= k <= k1:
+                            if k1 == k0:
+                                W_ls2d[row, p_cols[i]] = 1.0
+                            else:
+                                alpha = float(k - k0) / float(k1 - k0)
+                                W_ls2d[row, p_cols[i]] = 1.0 - alpha
+                                W_ls2d[row, p_cols[i + 1]] = alpha
+                            break
+
+        col_offset = 0
+        sym_to_mrel = {ssb_sym: m_rel for m_rel, ssb_sym in enumerate(spec.symbol_indices)}
+        for m_rel, (ssb_sym, p_k_tensor) in enumerate(
+            zip(spec.symbol_indices, spec.pilot_subcarriers_per_symbol)
+        ):
+            p_k = p_k_tensor.tolist()
+            L_m = len(p_k)
+            if L_m == 0:
+                continue
+            p_cols = list(range(col_offset, col_offset + L_m))
+            row_offset = N * m_rel
+            if ssb_sym == 2:
+                left_idx = [i for i, k in enumerate(p_k) if k < 48]
+                right_idx = [i for i, k in enumerate(p_k) if k >= 192]
+                _fill_1d_segment(
+                    row_offset,
+                    range(0, 48),
+                    [p_k[i] for i in left_idx],
+                    [p_cols[i] for i in left_idx],
+                )
+                _fill_1d_segment(
+                    row_offset,
+                    range(192, N),
+                    [p_k[i] for i in right_idx],
+                    [p_cols[i] for i in right_idx],
+                )
+            else:
+                _fill_1d_segment(row_offset, range(0, N), p_k, p_cols)
+            col_offset += L_m
+
+        # Fill SSB symbol 2 central SSS/guard gap (k=48..191) via temporal average of symbols 1 & 3
+        if 2 in sym_to_mrel and 1 in sym_to_mrel and 3 in sym_to_mrel:
+            m1 = sym_to_mrel[1]
+            m2 = sym_to_mrel[2]
+            m3 = sym_to_mrel[3]
+            W_ls2d[N * m2 + 48 : N * m2 + 192, :] = 0.5 * (
+                W_ls2d[N * m1 + 48 : N * m1 + 192, :]
+                + W_ls2d[N * m3 + 48 : N * m3 + 192, :]
+            )
+
+        if spec.grid_mode == "full_ssb" and 0 in sym_to_mrel and 1 in sym_to_mrel:
+            m0 = sym_to_mrel[0]
+            m1 = sym_to_mrel[1]
+            W_ls2d[N * m0 : N * (m0 + 1), :] = W_ls2d[N * m1 : N * (m1 + 1), :]
+
+        if self.use_q14:
+            W_ls2d = quantize_q14(W_ls2d)
+
+        self.W_ls2d = W_ls2d.to(dtype=torch.complex64, device=spec.device)
+
+    def get_filter(self) -> torch.Tensor:
+        return self.W_ls2d
+
+    def estimate(self, r_p: torch.Tensor) -> torch.Tensor:
+        W = self.W_ls2d.to(r_p.device)
+        return r_p.to(torch.complex64) @ W.T
+
+
+class HInitPluginLMMSE2DEstimator:
+    """Closed-form v-agnostic 2D-LMMSE linear filter W in C^{NM x NM} acting on interpolated H_init.
+
+    Solves ``W = R_{h, h_init} (R_{h_init, h_init} + reg * I)^{-1}`` in ``complex128`` on training
+    pairs ``(H_init_train, H_train)``, providing the exact analytical optimum for the
+    ``W @ h_init`` linear filter class learned by ``global_token`` A-MMSE.
+    """
+
+    def __init__(self, reg: float = 1e-6) -> None:
+        self.reg = float(reg)
+        self.W: torch.Tensor | None = None
+
+    def fit(self, h_init_train: torch.Tensor, h_train: torch.Tensor) -> HInitPluginLMMSE2DEstimator:
+        if h_init_train.shape != h_train.shape:
+            raise ValueError(
+                f"Shape mismatch: h_init_train {tuple(h_init_train.shape)} vs h_train {tuple(h_train.shape)}"
+            )
+        K = int(h_train.shape[0])
+        if K <= 0:
+            raise ValueError("Training tensors must contain at least one sample.")
+        X = h_init_train.to(torch.complex128)
+        Y = h_train.to(torch.complex128)
+        R_yx = (Y.T @ X.conj()) / float(K)
+        R_xx = (X.T @ X.conj()) / float(K)
+        R_xx = 0.5 * (R_xx + R_xx.conj().T)
+        self.W = _solve_lmmse_filter(R_yx, R_xx, sigma2=self.reg)
+        return self
+
+    def get_filter(self) -> torch.Tensor:
+        if self.W is None:
+            raise RuntimeError("HInitPluginLMMSE2DEstimator must be fitted before get_filter().")
+        return self.W
+
+    def estimate(self, h_init: torch.Tensor) -> torch.Tensor:
+        W = self.get_filter().to(h_init.device)
+        return h_init.to(torch.complex64) @ W.T

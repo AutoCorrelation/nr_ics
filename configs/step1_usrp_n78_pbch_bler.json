@@ -1,0 +1,46 @@
+{
+  "name": "step1_usrp_n78_pbch_bler",
+  "description": "USRP n78 Step 1 multi-PCI LS-2D + global_token A-MMSE & PBCH BLER (MIB CRC) benchmark.",
+  "seed": 42,
+  "device": "cuda:0",
+  "scenarios": [
+    "tdl_b_usrp_n78_step1",
+    "tdl_d_usrp_n78_step1"
+  ],
+  "data": {
+    "num_trajectories": 20000,
+    "frames_per_traj": 1,
+    "train_trajectories": 12000,
+    "val_trajectories": 4000,
+    "test_trajectories": 4000,
+    "apply_impairments": true,
+    "stratify_pci": true,
+    "num_param_buckets": 40,
+    "grid_mode": "pbch_symbols"
+  },
+  "snr_db_list": [-8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 5.0, 10.0, 20.0],
+  "model": {
+    "filter_mode": "global_token",
+    "pre_interpolator": "ls_2d_linear",
+    "loss_type": "pbch_masked_nmse",
+    "num_heads_1": 24,
+    "num_heads_2": 3,
+    "d_ffn_mult": 2,
+    "num_layers_1": 1,
+    "num_layers_2": 1,
+    "lr": 0.0004,
+    "eta_min": 0.00002,
+    "scheduler": "cosine",
+    "use_bf16": true,
+    "batch_size": 12000,
+    "epochs": 1000,
+    "patience": 200,
+    "eval_every": 10
+  },
+  "pbch": {
+    "l_max": 8,
+    "list_size": 8,
+    "decode_batch_size": 512,
+    "bler_target": 0.01
+  }
+}
