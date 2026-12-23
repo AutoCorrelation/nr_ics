@@ -1,0 +1,463 @@
+{
+  "scenario": "TDL_C",
+  "delay_spread_s": 1.0000000000000001e-07,
+  "speed_kmh": 30.0,
+  "num_train_frames": 8000,
+  "num_test_frames": 2000,
+  "stats": {
+    "train_power": 1.0000347564973742,
+    "test_power": 0.9998607328959345,
+    "train_rf4": 0.9930620746827231,
+    "test_rf4": 0.9921952055855363,
+    "train_rf24": 0.8721034801843668,
+    "test_rf24": 0.8622886389329458,
+    "train_rt1": 0.9997512118702414,
+    "test_rt1": 0.9997410720168155
+  },
+  "user_filt8_coeffs": {
+    "filt8_l0": [
+      1.0,
+      0.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "filt8_m0": [
+      0.0,
+      0.5,
+      1.0,
+      0.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "filt8_r0": [
+      0.0,
+      0.5,
+      1.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "filt8_mm0": [
+      0.0,
+      0.0,
+      0.0,
+      0.5,
+      1.0,
+      0.5,
+      0.0,
+      0.0
+    ],
+    "filt8_mr0": [
+      0.0,
+      0.0,
+      0.0,
+      0.5,
+      1.0,
+      0.5,
+      0.0,
+      -0.5
+    ]
+  },
+  "rows": [
+    {
+      "snr_db": 0.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.7572644180304559,
+      "nmse_full_db": -1.2075244911236438,
+      "nmse_pbch": 0.5897090280300995,
+      "nmse_pbch_db": -2.2936222342849835
+    },
+    {
+      "snr_db": 0.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.7572643198007448,
+      "nmse_full_db": -1.2075250544754033,
+      "nmse_pbch": 0.5897090837125603,
+      "nmse_pbch_db": -2.2936218242084343
+    },
+    {
+      "snr_db": 0.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.7768005985593109,
+      "nmse_full_db": -1.096904484567641,
+      "nmse_pbch": 0.6218720342346704,
+      "nmse_pbch_db": -2.0629897309586944
+    },
+    {
+      "snr_db": 0.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.7772147384641868,
+      "nmse_full_db": -1.0945897238906213,
+      "nmse_pbch": 0.6225538407053072,
+      "nmse_pbch_db": -2.058230832521836
+    },
+    {
+      "snr_db": 0.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.12236500042099707,
+      "nmse_full_db": -9.123427839685498,
+      "nmse_pbch": 0.08386978560492905,
+      "nmse_pbch_db": -10.763944671615711
+    },
+    {
+      "snr_db": 0.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.14093269458915683,
+      "nmse_full_db": -8.50988244417054,
+      "nmse_pbch": 0.1382669164319535,
+      "nmse_pbch_db": -8.592817224926215
+    },
+    {
+      "snr_db": 0.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 0.04037525074377315,
+      "nmse_full_db": -13.938847675388864,
+      "nmse_pbch": 0.040211643137469305,
+      "nmse_pbch_db": -13.956481802928618
+    },
+    {
+      "snr_db": 5.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.28819904923763207,
+      "nmse_full_db": -5.4030745624767516,
+      "nmse_pbch": 0.18617689201381016,
+      "nmse_pbch_db": -7.3007422396515045
+    },
+    {
+      "snr_db": 5.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.2881990191735162,
+      "nmse_full_db": -5.403075015520589,
+      "nmse_pbch": 0.18617690942680257,
+      "nmse_pbch_db": -7.30074183345898
+    },
+    {
+      "snr_db": 5.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.2943873735994548,
+      "nmse_full_db": -5.310808210114336,
+      "nmse_pbch": 0.19636491604129025,
+      "nmse_pbch_db": -7.069361037728216
+    },
+    {
+      "snr_db": 5.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.29450966638797144,
+      "nmse_full_db": -5.309004462416983,
+      "nmse_pbch": 0.19656624900520211,
+      "nmse_pbch_db": -7.064910497242641
+    },
+    {
+      "snr_db": 5.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.06875846259244235,
+      "nmse_full_db": -11.626738425010304,
+      "nmse_pbch": 0.03437755830785517,
+      "nmse_pbch_db": -14.637249726484558
+    },
+    {
+      "snr_db": 5.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.04926497050044974,
+      "nmse_full_db": -13.074617729269429,
+      "nmse_pbch": 0.04858198861969411,
+      "nmse_pbch_db": -13.135247120734249
+    },
+    {
+      "snr_db": 5.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 0.015272303621522477,
+      "nmse_full_db": -18.160954505231736,
+      "nmse_pbch": 0.015211540116508758,
+      "nmse_pbch_db": -18.17826812887173
+    },
+    {
+      "snr_db": 10.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.13937310999205949,
+      "nmse_full_db": -8.55821008939314,
+      "nmse_pbch": 0.05899647681542564,
+      "nmse_pbch_db": -12.291739230240616
+    },
+    {
+      "snr_db": 10.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.13937310437641645,
+      "nmse_full_db": -8.558210264379753,
+      "nmse_pbch": 0.058996480485783744,
+      "nmse_pbch_db": -12.291738960052239
+    },
+    {
+      "snr_db": 10.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.1413268918631184,
+      "nmse_full_db": -8.49775192174488,
+      "nmse_pbch": 0.06221303830839156,
+      "nmse_pbch_db": -12.061185884283088
+    },
+    {
+      "snr_db": 10.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.14136713651473656,
+      "nmse_full_db": -8.496515388356308,
+      "nmse_pbch": 0.062279293850440835,
+      "nmse_pbch_db": -12.056563202945974
+    },
+    {
+      "snr_db": 10.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.04166485714272594,
+      "nmse_full_db": -13.802301029114624,
+      "nmse_pbch": 0.013073172414484666,
+      "nmse_pbch_db": -18.83619011124623
+    },
+    {
+      "snr_db": 10.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.016797603947444718,
+      "nmse_full_db": -17.747526627155622,
+      "nmse_pbch": 0.016735698329543153,
+      "nmse_pbch_db": -17.76356161146684
+    },
+    {
+      "snr_db": 10.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 0.005721705505255306,
+      "nmse_full_db": -22.424744989833844,
+      "nmse_pbch": 0.005732757160301949,
+      "nmse_pbch_db": -22.416364545578812
+    },
+    {
+      "snr_db": 15.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.09031089800920311,
+      "nmse_full_db": -10.442598392802722,
+      "nmse_pbch": 0.018792829098272616,
+      "nmse_pbch_db": -17.26007835690762
+    },
+    {
+      "snr_db": 15.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.09031089929097542,
+      "nmse_full_db": -10.4425983311638,
+      "nmse_pbch": 0.018792828922168076,
+      "nmse_pbch_db": -17.26007839760465
+    },
+    {
+      "snr_db": 15.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.09090133572021365,
+      "nmse_full_db": -10.414297351316506,
+      "nmse_pbch": 0.019764875743096755,
+      "nmse_pbch_db": -17.04105911614815
+    },
+    {
+      "snr_db": 15.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.09089975392160216,
+      "nmse_full_db": -10.414372924725866,
+      "nmse_pbch": 0.019762271597695964,
+      "nmse_pbch_db": -17.041631363859086
+    },
+    {
+      "snr_db": 15.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.027101360966278718,
+      "nmse_full_db": -15.670088993357849,
+      "nmse_pbch": 0.0047254458830423215,
+      "nmse_pbch_db": -23.255572061158563
+    },
+    {
+      "snr_db": 15.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.005707249755648197,
+      "nmse_full_db": -22.43573121821732,
+      "nmse_pbch": 0.005771374815673646,
+      "nmse_pbch_db": -22.387207199916517
+    },
+    {
+      "snr_db": 15.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 0.002068523257588696,
+      "nmse_full_db": -26.843395917200525,
+      "nmse_pbch": 0.0020891655340725323,
+      "nmse_pbch_db": -26.80027147532336
+    },
+    {
+      "snr_db": 20.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.07526453159988004,
+      "nmse_full_db": -11.234096368057662,
+      "nmse_pbch": 0.006039149190237067,
+      "nmse_pbch_db": -22.19024241513327
+    },
+    {
+      "snr_db": 20.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.07526453454349873,
+      "nmse_full_db": -11.234096198203776,
+      "nmse_pbch": 0.0060391483153709275,
+      "nmse_pbch_db": -22.190243044277462
+    },
+    {
+      "snr_db": 20.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.0754135864172401,
+      "nmse_full_db": -11.225504051316795,
+      "nmse_pbch": 0.006284535274659128,
+      "nmse_pbch_db": -22.017268317589746
+    },
+    {
+      "snr_db": 20.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.07540450312265494,
+      "nmse_full_db": -11.226027174866847,
+      "nmse_pbch": 0.006269581272521326,
+      "nmse_pbch_db": -22.027614634923985
+    },
+    {
+      "snr_db": 20.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.018559081584126093,
+      "nmse_full_db": -17.314435191093466,
+      "nmse_pbch": 0.0016313637031391758,
+      "nmse_pbch_db": -27.87449204712275
+    },
+    {
+      "snr_db": 20.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.002029548909916373,
+      "nmse_full_db": -26.926004781969826,
+      "nmse_pbch": 0.0021171141543557957,
+      "nmse_pbch_db": -26.74255724280917
+    },
+    {
+      "snr_db": 20.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 0.000722918781563698,
+      "nmse_full_db": -31.409104920554682,
+      "nmse_pbch": 0.0007420667475285842,
+      "nmse_pbch_db": -31.29557028980281
+    },
+    {
+      "snr_db": 25.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.07096690451965776,
+      "nmse_full_db": -11.48944137695594,
+      "nmse_pbch": 0.002014212518200268,
+      "nmse_pbch_db": -26.958947092478965
+    },
+    {
+      "snr_db": 25.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.07096690840842135,
+      "nmse_full_db": -11.489441138976204,
+      "nmse_pbch": 0.002014211020412526,
+      "nmse_pbch_db": -26.958950321935575
+    },
+    {
+      "snr_db": 25.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.070975333167046,
+      "nmse_full_db": -11.488925601649791,
+      "nmse_pbch": 0.0020280808621646012,
+      "nmse_pbch_db": -26.92914733119879
+    },
+    {
+      "snr_db": 25.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.07096470420917687,
+      "nmse_full_db": -11.489576030921885,
+      "nmse_pbch": 0.002010582204908954,
+      "nmse_pbch_db": -26.96678165580969
+    },
+    {
+      "snr_db": 25.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.013355292339724083,
+      "nmse_full_db": -18.74346601080314,
+      "nmse_pbch": 0.0005503069744922228,
+      "nmse_pbch_db": -32.593949829833335
+    },
+    {
+      "snr_db": 25.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.0008246258104956285,
+      "nmse_full_db": -30.8374307605855,
+      "nmse_pbch": 0.0008977878153494603,
+      "nmse_pbch_db": -30.46826293078276
+    },
+    {
+      "snr_db": 25.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 0.0002539576902135765,
+      "nmse_full_db": -35.95238631558545,
+      "nmse_pbch": 0.00026514215552351356,
+      "nmse_pbch_db": -35.76521217360232
+    },
+    {
+      "snr_db": 30.0,
+      "method": "LS Linear (Float, Hold)",
+      "nmse_full": 0.06958658670675912,
+      "nmse_full_db": -11.574744655710152,
+      "nmse_pbch": 0.0007405872539336541,
+      "nmse_pbch_db": -31.304237667585113
+    },
+    {
+      "snr_db": 30.0,
+      "method": "LS Linear Q14 (Hold)",
+      "nmse_full": 0.06958659076141968,
+      "nmse_full_db": -11.574744402656115,
+      "nmse_pbch": 0.0007405856219449626,
+      "nmse_pbch_db": -31.304247237888415
+    },
+    {
+      "snr_db": 30.0,
+      "method": "LS Linear Q14 (Extrap)",
+      "nmse_full": 0.06955465020661969,
+      "nmse_full_db": -11.57673829128981,
+      "nmse_pbch": 0.0006880012738008748,
+      "nmse_pbch_db": -31.624107576886473
+    },
+    {
+      "snr_db": 30.0,
+      "method": "OAI filt8 FIR (User, Q14)",
+      "nmse_full": 0.06954117321219601,
+      "nmse_full_db": -11.57757986714526,
+      "nmse_pbch": 0.0006658138393261579,
+      "nmse_pbch_db": -31.766471820232702
+    },
+    {
+      "snr_db": 30.0,
+      "method": "1D-LMMSE",
+      "nmse_full": 0.009783434065359779,
+      "nmse_full_db": -20.095086775375943,
+      "nmse_pbch": 0.00018794308122918203,
+      "nmse_pbch_db": -37.259736573898856
+    },
+    {
+      "snr_db": 30.0,
+      "method": "Nominal 2D-LMMSE (2.34us)",
+      "nmse_full": 0.0003657532154132247,
+      "nmse_full_db": -34.36811847211996,
+      "nmse_pbch": 0.00041559286250383046,
+      "nmse_pbch_db": -33.81331919733289
+    },
+    {
+      "snr_db": 30.0,
+      "method": "Sample 2D-LMMSE",
+      "nmse_full": 9.01729287503617e-05,
+      "nmse_full_db": -40.44923824530747,
+      "nmse_pbch": 9.573160716932442e-05,
+      "nmse_pbch_db": -40.18944649966905
+    }
+  ]
+}

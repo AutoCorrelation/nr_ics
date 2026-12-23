@@ -1,0 +1,562 @@
+[
+  {
+    "snr_db": 0.0,
+    "method": "LS",
+    "nmse_full": 0.7797574899903255,
+    "nmse_full_db": -1.0804044491856462,
+    "nmse_pbch": 0.5926168705966892,
+    "nmse_pbch_db": -2.272259891996095
+  },
+  {
+    "snr_db": 0.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.16263697762966892,
+    "nmse_full_db": -7.887807050227068,
+    "nmse_pbch": 0.10337841622991127,
+    "nmse_pbch_db": -9.855701255623972
+  },
+  {
+    "snr_db": 0.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.13776704932129252,
+    "nmse_full_db": -8.608546431624037,
+    "nmse_pbch": 0.13531653972880348,
+    "nmse_pbch_db": -8.686491163814015
+  },
+  {
+    "snr_db": 0.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.05587466363114859,
+    "nmse_full_db": -12.527850783311617,
+    "nmse_pbch": 0.05530619645770918,
+    "nmse_pbch_db": -12.572262079967253
+  },
+  {
+    "snr_db": 0.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.05642035922566758,
+    "nmse_full_db": -12.485641530401255,
+    "nmse_pbch": 0.055881290669511016,
+    "nmse_pbch_db": -12.52733571702928
+  },
+  {
+    "snr_db": 0.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.056766936482889246,
+    "nmse_full_db": -12.459045425277345,
+    "nmse_pbch": 0.05619901029739932,
+    "nmse_pbch_db": -12.502713325833039
+  },
+  {
+    "snr_db": 0.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.057055321424924574,
+    "nmse_full_db": -12.437038436611347,
+    "nmse_pbch": 0.056513655035538735,
+    "nmse_pbch_db": -12.478466036836446
+  },
+  {
+    "snr_db": 0.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.05949887971053546,
+    "nmse_full_db": -12.254912114162064,
+    "nmse_pbch": 0.058979292602546675,
+    "nmse_pbch_db": -12.293004406796577
+  },
+  {
+    "snr_db": 0.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 0.04212167948445215,
+    "nmse_full_db": -13.754943208605159,
+    "nmse_pbch": 0.042053521927781876,
+    "nmse_pbch_db": -13.761976267447736
+  },
+  {
+    "snr_db": 0.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 0.00703358780759436,
+    "nmse_full_db": -21.528230864217683,
+    "nmse_pbch": 0.007049165041118133,
+    "nmse_pbch_db": -21.518623212369473
+  },
+  {
+    "snr_db": 5.0,
+    "method": "LS",
+    "nmse_full": 0.3096772461493577,
+    "nmse_full_db": -5.090907036997434,
+    "nmse_pbch": 0.1870498821600046,
+    "nmse_pbch_db": -7.280425610678925
+  },
+  {
+    "snr_db": 5.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.1043091699670064,
+    "nmse_full_db": -9.816775104515816,
+    "nmse_pbch": 0.04792170359359198,
+    "nmse_pbch_db": -13.194677513836577
+  },
+  {
+    "snr_db": 5.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.04814596930653653,
+    "nmse_full_db": -13.174400653660731,
+    "nmse_pbch": 0.04737512813052429,
+    "nmse_pbch_db": -13.244496024316936
+  },
+  {
+    "snr_db": 5.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.026475003875462564,
+    "nmse_full_db": -15.771639676476017,
+    "nmse_pbch": 0.0259539705920339,
+    "nmse_pbch_db": -15.857961917924579
+  },
+  {
+    "snr_db": 5.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.026744936969939185,
+    "nmse_full_db": -15.727584212739131,
+    "nmse_pbch": 0.026288959707622725,
+    "nmse_pbch_db": -15.802265992180175
+  },
+  {
+    "snr_db": 5.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.027082791409193768,
+    "nmse_full_db": -15.67306575174035,
+    "nmse_pbch": 0.02658227121291233,
+    "nmse_pbch_db": -15.754079153009066
+  },
+  {
+    "snr_db": 5.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.028162946224922745,
+    "nmse_full_db": -15.503219140790721,
+    "nmse_pbch": 0.02768086066517726,
+    "nmse_pbch_db": -15.578204107352837
+  },
+  {
+    "snr_db": 5.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.028616106681258073,
+    "nmse_full_db": -15.433894537999821,
+    "nmse_pbch": 0.02813096847463091,
+    "nmse_pbch_db": -15.508153159703177
+  },
+  {
+    "snr_db": 5.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 0.01568559414105123,
+    "nmse_full_db": -18.044990263896935,
+    "nmse_pbch": 0.015710255046872106,
+    "nmse_pbch_db": -18.03816764383956
+  },
+  {
+    "snr_db": 5.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 0.002158326245396169,
+    "nmse_full_db": -26.65882908185857,
+    "nmse_pbch": 0.0021626248601716263,
+    "nmse_pbch_db": -26.650188089414684
+  },
+  {
+    "snr_db": 10.0,
+    "method": "LS",
+    "nmse_full": 0.16196647204805772,
+    "nmse_full_db": -7.9057487750377735,
+    "nmse_pbch": 0.059369360437341756,
+    "nmse_pbch_db": -12.264376295315696
+  },
+  {
+    "snr_db": 10.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.07122186008046943,
+    "nmse_full_db": -11.473866881718067,
+    "nmse_pbch": 0.022000473916831083,
+    "nmse_pbch_db": -16.57567963848348
+  },
+  {
+    "snr_db": 10.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.016110988190762784,
+    "nmse_full_db": -17.928778206836174,
+    "nmse_pbch": 0.016077130546827325,
+    "nmse_pbch_db": -17.937914617369714
+  },
+  {
+    "snr_db": 10.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.01299693316738927,
+    "nmse_full_db": -18.861591142785382,
+    "nmse_pbch": 0.012679197861980762,
+    "nmse_pbch_db": -18.96908220833996
+  },
+  {
+    "snr_db": 10.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.013073705758333797,
+    "nmse_full_db": -18.83601293652645,
+    "nmse_pbch": 0.012786985748388362,
+    "nmse_pbch_db": -18.932318188616506
+  },
+  {
+    "snr_db": 10.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.01372248453113929,
+    "nmse_full_db": -18.625672501105402,
+    "nmse_pbch": 0.013427757230324435,
+    "nmse_pbch_db": -18.719965192622414
+  },
+  {
+    "snr_db": 10.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.013986722852683998,
+    "nmse_full_db": -18.542840305917355,
+    "nmse_pbch": 0.013698437823471422,
+    "nmse_pbch_db": -18.633289571742303
+  },
+  {
+    "snr_db": 10.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.015940661085164825,
+    "nmse_full_db": -17.97493671667278,
+    "nmse_pbch": 0.01568381475700892,
+    "nmse_pbch_db": -18.045482958339537
+  },
+  {
+    "snr_db": 10.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 0.005547530162514582,
+    "nmse_full_db": -22.559003277840063,
+    "nmse_pbch": 0.005628516668181946,
+    "nmse_pbch_db": -22.49606043461644
+  },
+  {
+    "snr_db": 10.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 0.0006777895155881101,
+    "nmse_full_db": -31.689051533467463,
+    "nmse_pbch": 0.0006800076859008468,
+    "nmse_pbch_db": -31.674861785798484
+  },
+  {
+    "snr_db": 15.0,
+    "method": "LS",
+    "nmse_full": 0.1144340519117109,
+    "nmse_full_db": -9.414447241720564,
+    "nmse_pbch": 0.01887531687156297,
+    "nmse_pbch_db": -17.241057488687797
+  },
+  {
+    "snr_db": 15.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.0540704900497683,
+    "nmse_full_db": -12.670396943240279,
+    "nmse_pbch": 0.010399667554992895,
+    "nmse_pbch_db": -19.829805435223516
+  },
+  {
+    "snr_db": 15.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.005519211652420437,
+    "nmse_full_db": -22.581229511574623,
+    "nmse_pbch": 0.005602513571684684,
+    "nmse_pbch_db": -22.51617082744596
+  },
+  {
+    "snr_db": 15.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.006622632049473322,
+    "nmse_full_db": -21.789693734934175,
+    "nmse_pbch": 0.006441550849443265,
+    "nmse_pbch_db": -21.91009560548427
+  },
+  {
+    "snr_db": 15.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.006704183454346051,
+    "nmse_full_db": -21.7365411011166,
+    "nmse_pbch": 0.006535170287407499,
+    "nmse_pbch_db": -21.847430914930953
+  },
+  {
+    "snr_db": 15.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.007249976070730157,
+    "nmse_full_db": -21.396634268589374,
+    "nmse_pbch": 0.0070804973783396025,
+    "nmse_pbch_db": -21.499362336829385
+  },
+  {
+    "snr_db": 15.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.007427371851363459,
+    "nmse_full_db": -21.291648325873513,
+    "nmse_pbch": 0.007269304656341019,
+    "nmse_pbch_db": -21.385071294926487
+  },
+  {
+    "snr_db": 15.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.009573840950558014,
+    "nmse_full_db": -20.18913791693089,
+    "nmse_pbch": 0.009437589926554938,
+    "nmse_pbch_db": -20.251388971460116
+  },
+  {
+    "snr_db": 15.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 0.0019901404783566404,
+    "nmse_full_db": -27.011162668959013,
+    "nmse_pbch": 0.002044295430106317,
+    "nmse_pbch_db": -26.894563421999216
+  },
+  {
+    "snr_db": 15.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 0.00021520077442782924,
+    "nmse_full_db": -36.671561701379545,
+    "nmse_pbch": 0.00021568148467136403,
+    "nmse_pbch_db": -36.661871356123115
+  },
+  {
+    "snr_db": 20.0,
+    "method": "LS",
+    "nmse_full": 0.0993026607075231,
+    "nmse_full_db": -10.03039114897222,
+    "nmse_pbch": 0.0061242164004892,
+    "nmse_pbch_db": -22.129494718147477
+  },
+  {
+    "snr_db": 20.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.05312604494962237,
+    "nmse_full_db": -12.746925146095524,
+    "nmse_pbch": 0.005009386512974525,
+    "nmse_pbch_db": -23.002154578341457
+  },
+  {
+    "snr_db": 20.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.0020157126220046624,
+    "nmse_full_db": -26.95571384713591,
+    "nmse_pbch": 0.0021134595390533335,
+    "nmse_pbch_db": -26.750060620692047
+  },
+  {
+    "snr_db": 20.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.0035148393871742207,
+    "nmse_full_db": -24.54094515553871,
+    "nmse_pbch": 0.003439954078346871,
+    "nmse_pbch_db": -24.634473550022115
+  },
+  {
+    "snr_db": 20.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.0034648722685919602,
+    "nmse_full_db": -24.60312770884256,
+    "nmse_pbch": 0.003412887617299638,
+    "nmse_pbch_db": -24.668780123337854
+  },
+  {
+    "snr_db": 20.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.0041430231811707035,
+    "nmse_full_db": -23.826826367170682,
+    "nmse_pbch": 0.004085984964486013,
+    "nmse_pbch_db": -23.88703235807529
+  },
+  {
+    "snr_db": 20.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.0042799207074998066,
+    "nmse_full_db": -23.685642769247444,
+    "nmse_pbch": 0.004239562708814701,
+    "nmse_pbch_db": -23.726789365541432
+  },
+  {
+    "snr_db": 20.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.005683265499851544,
+    "nmse_full_db": -22.454020549482085,
+    "nmse_pbch": 0.005618975930014097,
+    "nmse_pbch_db": -22.50342828286742
+  },
+  {
+    "snr_db": 20.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 0.0007107504490788799,
+    "nmse_full_db": -31.48282857233837,
+    "nmse_pbch": 0.000743243203017026,
+    "nmse_pbch_db": -31.28869053741856
+  },
+  {
+    "snr_db": 20.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 7.001259032959255e-05,
+    "nmse_full_db": -41.54823854000142,
+    "nmse_pbch": 7.018795624735316e-05,
+    "nmse_pbch_db": -41.537374033125246
+  },
+  {
+    "snr_db": 25.0,
+    "method": "LS",
+    "nmse_full": 0.09444530175253603,
+    "nmse_full_db": -10.248196414869703,
+    "nmse_pbch": 0.002067229698677354,
+    "nmse_pbch_db": -26.84611264385936
+  },
+  {
+    "snr_db": 25.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.05292260459609317,
+    "nmse_full_db": -12.763587900726844,
+    "nmse_pbch": 0.0026107281719735006,
+    "nmse_pbch_db": -25.8323834439979
+  },
+  {
+    "snr_db": 25.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.0008280635116181676,
+    "nmse_full_db": -30.819363519983373,
+    "nmse_pbch": 0.0009095939493036992,
+    "nmse_pbch_db": -30.411524372745383
+  },
+  {
+    "snr_db": 25.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.0019459858427563785,
+    "nmse_full_db": -27.108603235924097,
+    "nmse_pbch": 0.0019171465631964363,
+    "nmse_pbch_db": -27.17344684641832
+  },
+  {
+    "snr_db": 25.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.0019544087992982647,
+    "nmse_full_db": -27.089845907142767,
+    "nmse_pbch": 0.0019298246916982754,
+    "nmse_pbch_db": -27.144821411922763
+  },
+  {
+    "snr_db": 25.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.002640930279161242,
+    "nmse_full_db": -25.782430640620014,
+    "nmse_pbch": 0.002631266780741676,
+    "nmse_pbch_db": -25.798351171251408
+  },
+  {
+    "snr_db": 25.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.0028255223284185133,
+    "nmse_full_db": -25.489012563821383,
+    "nmse_pbch": 0.0028395558970948924,
+    "nmse_pbch_db": -25.467495777426535
+  },
+  {
+    "snr_db": 25.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.0038496767210680185,
+    "nmse_full_db": -24.14575739102181,
+    "nmse_pbch": 0.003825936497270213,
+    "nmse_pbch_db": -24.172622426500734
+  },
+  {
+    "snr_db": 25.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 0.00025405398470825186,
+    "nmse_full_db": -35.950739890109794,
+    "nmse_pbch": 0.0002708216230585491,
+    "nmse_pbch_db": -35.6731666347246
+  },
+  {
+    "snr_db": 25.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 2.213891313405663e-05,
+    "nmse_full_db": -46.54843703758472,
+    "nmse_pbch": 2.219177438705799e-05,
+    "nmse_pbch_db": -46.53807971508436
+  },
+  {
+    "snr_db": 30.0,
+    "method": "LS",
+    "nmse_full": 0.09294269068947142,
+    "nmse_full_db": -10.317847588565584,
+    "nmse_pbch": 0.0007872045712474661,
+    "nmse_pbch_db": -31.039123926486333
+  },
+  {
+    "snr_db": 30.0,
+    "method": "1D-LMMSE",
+    "nmse_full": 0.043746956659693914,
+    "nmse_full_db": -13.590521541130718,
+    "nmse_pbch": 0.0014216393744734292,
+    "nmse_pbch_db": -28.47210556587301
+  },
+  {
+    "snr_db": 30.0,
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "nmse_full": 0.00037578681025588227,
+    "nmse_full_db": -34.250584672733176,
+    "nmse_pbch": 0.0004311290903696842,
+    "nmse_pbch_db": -33.65392672203432
+  },
+  {
+    "snr_db": 30.0,
+    "method": "Sample Plug-in 2D-LMMSE",
+    "nmse_full": 0.0010623651701605484,
+    "nmse_full_db": -29.73726176167923,
+    "nmse_pbch": 0.0010502356379800241,
+    "nmse_pbch_db": -29.787132487460973
+  },
+  {
+    "snr_db": 30.0,
+    "method": "A-MMSE",
+    "nmse_full": 0.0019224756172825548,
+    "nmse_full_db": -27.16139159639297,
+    "nmse_pbch": 0.001937614735318144,
+    "nmse_pbch_db": -27.127325714331526
+  },
+  {
+    "snr_db": 30.0,
+    "method": "RA-A-MMSE (r=72)",
+    "nmse_full": 0.0019525010450860594,
+    "nmse_full_db": -27.094087249922822,
+    "nmse_pbch": 0.0019826767571571656,
+    "nmse_pbch_db": -27.027480845974566
+  },
+  {
+    "snr_db": 30.0,
+    "method": "RA-A-MMSE (r=36)",
+    "nmse_full": 0.002108486538936029,
+    "nmse_full_db": -26.76029167276324,
+    "nmse_pbch": 0.002147001716957576,
+    "nmse_pbch_db": -26.68167608258254
+  },
+  {
+    "snr_db": 30.0,
+    "method": "RA-A-MMSE (r=14)",
+    "nmse_full": 0.0030294503322756444,
+    "nmse_full_db": -25.186361633507946,
+    "nmse_pbch": 0.0030887156306889816,
+    "nmse_pbch_db": -25.10222074122496
+  },
+  {
+    "snr_db": 30.0,
+    "method": "Test-Pop Oracle LMMSE [Ref]",
+    "nmse_full": 9.073980748505071e-05,
+    "nmse_full_db": -40.42202146474772,
+    "nmse_pbch": 9.832632236016214e-05,
+    "nmse_pbch_db": -40.07330204187377
+  },
+  {
+    "snr_db": 30.0,
+    "method": "Per-Frame Oracle LMMSE [Ref]",
+    "nmse_full": 6.762932301049277e-06,
+    "nmse_full_db": -51.698649599689915,
+    "nmse_pbch": 6.777736698290661e-06,
+    "nmse_pbch_db": -51.68915306655406
+  }
+]

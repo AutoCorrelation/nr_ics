@@ -19,6 +19,7 @@ from torch.optim import Adam
 from torch.optim.lr_scheduler import CosineAnnealingLR
 
 from src.data.dataset import split_by_trajectory, verify_zero_leakage
+from src.data.scenarios import generate_scenario_dataset
 from src.eval.runner import (
     EarlyStopping,
     evaluate_predictions_multi_pci,
@@ -134,7 +135,25 @@ def main() -> None:
 
     for scenario in scenarios:
         print(f"\n==================== {scenario} ====================")
-        ds = torch.load(f"data/processed/{scenario}_20000t_seed42.pt", map_location="cpu", weights_only=False)
+        ds_path = Path(f"data/processed/{scenario}_20000t_seed42.pt")
+        if ds_path.exists():
+            ds = torch.load(ds_path, map_location="cpu", weights_only=False)
+        else:
+            print(f"[Data] Generating {scenario} (20000 trajectories, seed={seed})...")
+            t_gen = time.perf_counter()
+            ds = generate_scenario_dataset(
+                scenario=scenario,
+                num_trajectories=20000,
+                frames_per_traj=1,
+                apply_impairments=True,
+                stratify_pci=True,
+                num_param_buckets=40,
+                seed=seed,
+                device=dev_str,
+            )
+            ds_path.parent.mkdir(parents=True, exist_ok=True)
+            torch.save(ds, ds_path)
+            print(f"[Data] Saved {ds_path} ({time.perf_counter() - t_gen:.1f}s)")
         sp = split_by_trajectory(ds, 12000, 4000, 4000)
         verify_zero_leakage(sp)
 
@@ -143,9 +162,14 @@ def main() -> None:
         H_te, pci_te = sp.test["H"], sp.test["pci"].to(dev)
         n_test = int(H_te.shape[0])
 
-        # Load existing Transformer A-MMSE filters for direct comparison
-        tf_ckpt = torch.load(f"models/step1_{scenario}_ammse_ls2d.pt", map_location="cpu", weights_only=False)
-        tf_filters = {float(k): v for k, v in tf_ckpt["filters"].items()}
+        # Load existing Transformer A-MMSE filters if available
+        tf_ckpt_path = Path(f"models/step1_{scenario}_ammse_ls2d.pt")
+        if tf_ckpt_path.exists():
+            tf_ckpt = torch.load(tf_ckpt_path, map_location="cpu", weights_only=False)
+            tf_filters: dict[float, torch.Tensor] | None = {float(k): v for k, v in tf_ckpt["filters"].items()}
+        else:
+            print(f"[Info] {tf_ckpt_path} not found; skipping Transformer-AMMSE comparison.")
+            tf_filters = None
 
         # Pre-generate deterministic PBCH TX symbols
         tx_gen = torch.Generator(device="cpu").manual_seed(seed + 77777)
@@ -174,9 +198,9 @@ def main() -> None:
             )
             y_d = h_true_d * x_pbch + z_d
 
-            candidates: list[tuple[str, torch.Tensor, float, int, int]] = [
-                ("Transformer-AMMSE", tf_filters[snr_db], float("nan"), 1440, 0),
-            ]
+            candidates: list[tuple[str, torch.Tensor, float, int, int]] = []
+            if tf_filters is not None and snr_db in tf_filters:
+                candidates.append(("Transformer-AMMSE", tf_filters[snr_db], float("nan"), 1440, 0))
             for name, psize in patch_configs:
                 res = train_patch_mixer_snr(
                     hi_tr, h_tr, pci_tr, hi_va, h_va, pci_va,

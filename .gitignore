@@ -23,11 +23,6 @@ data/external/*
 # Models & Reports (keep folder structure, ignore outputs)
 models/*
 !models/.gitkeep
-reports/*
-!reports/.gitkeep
-!reports/figures/
-reports/figures/*
-!reports/figures/.gitkeep
 
 # Notebooks checkpoints
 .ipynb_checkpoints/
