@@ -1,0 +1,1526 @@
+{
+  "snr_list": [
+    -8.0,
+    -6.0,
+    -4.0,
+    -2.0,
+    0.0,
+    2.0,
+    5.0,
+    10.0,
+    20.0
+  ],
+  "bler_evaluated_snr_max": 5.0,
+  "rows": [
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -5.7766,
+      "bler": 0.31925
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -5.6486,
+      "bler": 0.33625
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -4.6122,
+      "bler": 0.454
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": 1.921,
+      "bler": 0.95175
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": 1.9994,
+      "bler": 0.95525
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -6.8215,
+      "bler": 0.2235
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -6.5479,
+      "bler": 0.2435
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -4.8916,
+      "bler": 0.35725
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -5.7648,
+      "bler": 0.31875
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -5.6023,
+      "bler": 0.326
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -7.0727,
+      "bler": 0.01475
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -6.9274,
+      "bler": 0.0225
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -5.5317,
+      "bler": 0.1095
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -0.0641,
+      "bler": 0.36175
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": 0.0092,
+      "bler": 0.37475
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -8.059,
+      "bler": 0.01075
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -7.8085,
+      "bler": 0.011
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -6.667,
+      "bler": 0.01575
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -7.0464,
+      "bler": 0.0155
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -7.0727,
+      "bler": 0.01475
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -8.4454,
+      "bler": 0.00075
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -8.2913,
+      "bler": 0.001
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -6.4998,
+      "bler": 0.01825
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -2.0523,
+      "bler": 0.011
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -1.9763,
+      "bler": 0.0115
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -9.4302,
+      "bler": 0.001
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -9.1929,
+      "bler": 0.00075
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -8.3483,
+      "bler": 0.00075
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -8.4285,
+      "bler": 0.00075
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -8.333,
+      "bler": 0.00075
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -9.9718,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -9.8065,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -7.5666,
+      "bler": 0.003
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -4.0552,
+      "bler": 0.00075
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -3.9803,
+      "bler": 0.00075
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -10.9033,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -10.6789,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -9.9812,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -9.9575,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -9.7771,
+      "bler": 0.00025
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -11.4729,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -11.2922,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -8.6655,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -6.0382,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -5.9663,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -12.3822,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -12.1554,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -11.362,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -11.4644,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -11.4729,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -13.0508,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -12.845,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -9.8941,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -8.0125,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -7.942,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -13.9765,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -13.7391,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -12.5492,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -13.0443,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -13.0237,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -15.4662,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -15.2248,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -12.0352,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -10.9499,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -10.8799,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -16.4693,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -16.2275,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -13.9395,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -15.4468,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -15.0105,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -19.6371,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -19.346,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -16.2573,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -15.7112,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -15.6557,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -20.8826,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -20.6163,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -15.2425,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -19.4933,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -19.5975,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -28.0731,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -27.934,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -25.4223,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -23.387,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -23.4421,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -29.8977,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -29.6477,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -15.9203,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -25.9998,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -26.0596,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -7.2277,
+      "bler": 0.12375
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -6.7539,
+      "bler": 0.15475
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -5.9866,
+      "bler": 0.22025
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": 1.9448,
+      "bler": 0.93375
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": 2.0227,
+      "bler": 0.93725
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -11.1466,
+      "bler": 0.03375
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -9.2581,
+      "bler": 0.052
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -6.6666,
+      "bler": 0.134
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -7.2233,
+      "bler": 0.1235
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -7.1167,
+      "bler": 0.12525
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -8.644,
+      "bler": 0.00025
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -8.0396,
+      "bler": 0.0005
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -7.2128,
+      "bler": 0.00325
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -0.0234,
+      "bler": 0.264
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": 0.0496,
+      "bler": 0.27575
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -12.2917,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -10.2247,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -8.4049,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -8.6288,
+      "bler": 0.00025
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -8.644,
+      "bler": 0.00025
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -10.1106,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -9.3626,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -8.4841,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -1.9881,
+      "bler": 0.0015
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -1.9131,
+      "bler": 0.0015
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -13.5261,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -11.3525,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -10.0636,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -10.0964,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -10.0037,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -11.6989,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -10.8014,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -9.8516,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -3.9532,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -3.8796,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -14.72,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -12.5521,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -11.6942,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -11.6903,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -11.5887,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -13.1749,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -12.186,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -11.1779,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -5.8761,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -5.8057,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -15.9068,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -13.7741,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -13.0492,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -13.1657,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -13.1749,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -14.661,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -13.6002,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -12.5172,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -7.7566,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -7.6888,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -17.0711,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -15.0921,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -14.2444,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -14.6562,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -14.6113,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -16.8284,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -15.7694,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -14.5126,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -10.4587,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -10.393,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -18.9043,
+      "bler": 0.0
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -17.1797,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -15.552,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -16.8092,
+      "bler": 0.0
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -16.3258,
+      "bler": 0.0
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -20.5488,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -19.6598,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -17.9893,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -14.3736,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -14.325,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -22.3305,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -21.0806,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -16.8149,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -20.348,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -20.5457,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "In-Domain 2D-LMMSE",
+      "nmse_pbch_db": -28.7288,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pooled 2D-LMMSE",
+      "nmse_pbch_db": -28.19,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Cross-Scenario 2D-LMMSE",
+      "nmse_pbch_db": -26.6475,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "LS (1D + 3sym avg)",
+      "nmse_pbch_db": -18.4492,
+      "bler": null
+    },
+    {
+      "step": "A",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "OAI filt8 + 3sym avg",
+      "nmse_pbch_db": -18.4463,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Scenario + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -30.2737,
+      "bler": null
+    },
+    {
+      "step": "B",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pooled + STO/CFO Cond Oracle",
+      "nmse_pbch_db": -29.5936,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "W_all_snr (Single)",
+      "nmse_pbch_db": -17.4561,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pilot-est 9-Bank",
+      "nmse_pbch_db": -26.0806,
+      "bler": null
+    },
+    {
+      "step": "D",
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Pilot-est 3-Bank {-6,0,10}",
+      "nmse_pbch_db": -26.0758,
+      "bler": null
+    }
+  ],
+  "step_c_probes": [
+    {
+      "snr_db": -8.0,
+      "set1_profile_acc": 0.6452,
+      "set2_profile_acc": 0.6959,
+      "set1_sto_rmse": 2.2963,
+      "set2_sto_rmse": 1.1949
+    },
+    {
+      "snr_db": -6.0,
+      "set1_profile_acc": 0.7137,
+      "set2_profile_acc": 0.7385,
+      "set1_sto_rmse": 2.2949,
+      "set2_sto_rmse": 1.1015
+    },
+    {
+      "snr_db": -4.0,
+      "set1_profile_acc": 0.7841,
+      "set2_profile_acc": 0.7758,
+      "set1_sto_rmse": 2.2955,
+      "set2_sto_rmse": 1.0188
+    },
+    {
+      "snr_db": -2.0,
+      "set1_profile_acc": 0.8343,
+      "set2_profile_acc": 0.8086,
+      "set1_sto_rmse": 2.2953,
+      "set2_sto_rmse": 0.9782
+    },
+    {
+      "snr_db": 0.0,
+      "set1_profile_acc": 0.876,
+      "set2_profile_acc": 0.8434,
+      "set1_sto_rmse": 2.2962,
+      "set2_sto_rmse": 0.9279
+    },
+    {
+      "snr_db": 2.0,
+      "set1_profile_acc": 0.9046,
+      "set2_profile_acc": 0.8699,
+      "set1_sto_rmse": 2.2941,
+      "set2_sto_rmse": 0.9011
+    },
+    {
+      "snr_db": 5.0,
+      "set1_profile_acc": 0.9307,
+      "set2_profile_acc": 0.8952,
+      "set1_sto_rmse": 2.2957,
+      "set2_sto_rmse": 0.8797
+    },
+    {
+      "snr_db": 10.0,
+      "set1_profile_acc": 0.9477,
+      "set2_profile_acc": 0.9221,
+      "set1_sto_rmse": 2.2949,
+      "set2_sto_rmse": 0.8456
+    },
+    {
+      "snr_db": 20.0,
+      "set1_profile_acc": 0.9546,
+      "set2_profile_acc": 0.9355,
+      "set1_sto_rmse": 2.2948,
+      "set2_sto_rmse": 0.8273
+    }
+  ],
+  "step_c_multi_snr_mae_db": {
+    "set1": 2.0764,
+    "set2": 2.0849
+  },
+  "elapsed_s": 125.18
+}

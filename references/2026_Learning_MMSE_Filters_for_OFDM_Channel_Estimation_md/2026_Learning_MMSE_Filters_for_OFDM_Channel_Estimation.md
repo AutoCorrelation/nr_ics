@@ -677,7 +677,7 @@ Lemma 1 then gives (35)–(36). The filter $\mathbf{W}^*(t)$ uses the true chann
 
 [40] *NR; Physical Channels and Modulation*, document TS 38.211, 3GPP, Apr. 2025.
 
-[41] *Attention-Aided-MMSE*. Accessed: Nov. 25, 2026. [Online]. Available: https://github.com/TaeJun1999/Attention-aided-MMSE
+[41] *Attention-Aided-MMSE*. Accessed: Nov. 25, 2026. [Online]. Available: <https://github.com/TaeJun1999/Attention-aided-MMSE>
 
 [42] C. Qing, W. Hu, Z. Liu, G. Ling, X. Cai, and P. Du, "Sensing-aided channel estimation in OFDM systems by leveraging communication echoes," *IEEE Internet Things J.*, vol. 11, no. 23, pp. 38023–38039, Dec. 2024.
 

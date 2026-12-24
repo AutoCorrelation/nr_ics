@@ -1,0 +1,362 @@
+[
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -8.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 21.41,
+    "nmse_pbch_db": -5.6132,
+    "bler": 0.3475
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -8.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 15.68,
+    "nmse_pbch_db": -5.6356,
+    "bler": 0.33975
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -6.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.93,
+    "nmse_pbch_db": -6.9115,
+    "bler": 0.0165
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -6.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 13.6,
+    "nmse_pbch_db": -6.9438,
+    "bler": 0.01575
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -4.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.47,
+    "nmse_pbch_db": -8.2898,
+    "bler": 0.0005
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -4.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 14.59,
+    "nmse_pbch_db": -8.3153,
+    "bler": 0.0005
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -2.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.51,
+    "nmse_pbch_db": -9.8195,
+    "bler": 0.00025
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -2.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 20.31,
+    "nmse_pbch_db": -9.8447,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 0.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.59,
+    "nmse_pbch_db": -11.3137,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 0.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.02,
+    "nmse_pbch_db": -11.3393,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 2.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.54,
+    "nmse_pbch_db": -12.9167,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 2.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.1,
+    "nmse_pbch_db": -12.9445,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 5.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.45,
+    "nmse_pbch_db": -15.338,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 5.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.1,
+    "nmse_pbch_db": -15.3673,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 10.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.52,
+    "nmse_pbch_db": -19.4971,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 10.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.15,
+    "nmse_pbch_db": -19.5137,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 20.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.51,
+    "nmse_pbch_db": -27.5348,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 20.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.02,
+    "nmse_pbch_db": -27.0139,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -8.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 22.42,
+    "nmse_pbch_db": -7.0702,
+    "bler": 0.135
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -8.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 15.68,
+    "nmse_pbch_db": -7.0892,
+    "bler": 0.13125
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -6.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 19.49,
+    "nmse_pbch_db": -8.4924,
+    "bler": 0.00075
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -6.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 13.05,
+    "nmse_pbch_db": -8.5198,
+    "bler": 0.0005
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -4.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 20.65,
+    "nmse_pbch_db": -9.9719,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -4.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 14.15,
+    "nmse_pbch_db": -9.9948,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -2.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.46,
+    "nmse_pbch_db": -11.5413,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -2.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 15.18,
+    "nmse_pbch_db": -11.5646,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 0.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 22.99,
+    "nmse_pbch_db": -13.0235,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 0.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.03,
+    "nmse_pbch_db": -13.0394,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 2.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.38,
+    "nmse_pbch_db": -14.5236,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 2.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.02,
+    "nmse_pbch_db": -14.5495,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 5.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.55,
+    "nmse_pbch_db": -16.7018,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 5.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 21.96,
+    "nmse_pbch_db": -16.7252,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 10.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.38,
+    "nmse_pbch_db": -20.4073,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 10.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 21.99,
+    "nmse_pbch_db": -20.422,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 20.0,
+    "method": "PatchMixer-12x3",
+    "num_tokens": 20,
+    "train_params": 6836552,
+    "train_time_s": 23.5,
+    "nmse_pbch_db": -27.8664,
+    "bler": 0.0
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 20.0,
+    "method": "PatchMixer-12x1",
+    "num_tokens": 60,
+    "train_params": 2382488,
+    "train_time_s": 22.0,
+    "nmse_pbch_db": -27.3899,
+    "bler": 0.0
+  }
+]

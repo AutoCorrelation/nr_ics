@@ -1,0 +1,98 @@
+[
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -8.0,
+    "ls2d_db": 5.74,
+    "lmmse_ls2d_db": -5.569,
+    "lmmse_raw_perpci_db": -5.56,
+    "derot_lmmse_ls2d_db": -2.564
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": -4.0,
+    "ls2d_db": 1.745,
+    "lmmse_ls2d_db": -8.232,
+    "lmmse_raw_perpci_db": -8.222,
+    "derot_lmmse_ls2d_db": -7.072
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 0.0,
+    "ls2d_db": -2.245,
+    "lmmse_ls2d_db": -11.248,
+    "lmmse_raw_perpci_db": -11.239,
+    "derot_lmmse_ls2d_db": -11.223
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 5.0,
+    "ls2d_db": -7.244,
+    "lmmse_ls2d_db": -15.265,
+    "lmmse_raw_perpci_db": -15.253,
+    "derot_lmmse_ls2d_db": -15.6
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 10.0,
+    "ls2d_db": -12.222,
+    "lmmse_ls2d_db": -19.439,
+    "lmmse_raw_perpci_db": -19.422,
+    "derot_lmmse_ls2d_db": -20.047
+  },
+  {
+    "scenario": "tdl_b_usrp_n78_step1",
+    "snr_db": 20.0,
+    "ls2d_db": -21.917,
+    "lmmse_ls2d_db": -27.892,
+    "lmmse_raw_perpci_db": -27.866,
+    "derot_lmmse_ls2d_db": -28.954
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -8.0,
+    "ls2d_db": 5.736,
+    "lmmse_ls2d_db": -7.013,
+    "lmmse_raw_perpci_db": -7.004,
+    "derot_lmmse_ls2d_db": -2.746
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": -4.0,
+    "ls2d_db": 1.741,
+    "lmmse_ls2d_db": -9.913,
+    "lmmse_raw_perpci_db": -9.906,
+    "derot_lmmse_ls2d_db": -7.823
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 0.0,
+    "ls2d_db": -2.252,
+    "lmmse_ls2d_db": -12.952,
+    "lmmse_raw_perpci_db": -12.94,
+    "derot_lmmse_ls2d_db": -13.232
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 5.0,
+    "ls2d_db": -7.258,
+    "lmmse_ls2d_db": -16.616,
+    "lmmse_raw_perpci_db": -16.603,
+    "derot_lmmse_ls2d_db": -17.928
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 10.0,
+    "ls2d_db": -12.254,
+    "lmmse_ls2d_db": -20.354,
+    "lmmse_raw_perpci_db": -20.337,
+    "derot_lmmse_ls2d_db": -21.808
+  },
+  {
+    "scenario": "tdl_d_usrp_n78_step1",
+    "snr_db": 20.0,
+    "ls2d_db": -22.188,
+    "lmmse_ls2d_db": -28.538,
+    "lmmse_raw_perpci_db": -28.515,
+    "derot_lmmse_ls2d_db": -29.887
+  }
+]

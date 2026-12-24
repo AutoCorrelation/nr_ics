@@ -1,0 +1,82 @@
+[
+  {
+    "method": "LS",
+    "flops": 4320,
+    "real_params": 288,
+    "memory_mb": 0.0010986328125,
+    "latency_ms": 0.0379600003361702,
+    "avg_nmse_tdl_b_db": -7.726848950764132,
+    "avg_nmse_tdl_d_db": -11.785630884018705,
+    "avg_nmse_db": -9.756239917391419
+  },
+  {
+    "method": "1D-LMMSE",
+    "flops": 275040,
+    "real_params": 69120,
+    "memory_mb": 0.263671875,
+    "latency_ms": 2.1995280002010986,
+    "avg_nmse_tdl_b_db": -11.564268652522045,
+    "avg_nmse_tdl_d_db": -16.710585264210472,
+    "avg_nmse_db": -14.137426958366259
+  },
+  {
+    "method": "Nominal-Mismatched 2D-LMMSE",
+    "flops": 828000,
+    "real_params": 207360,
+    "memory_mb": 0.791015625,
+    "latency_ms": 0.0379139999859035,
+    "avg_nmse_tdl_b_db": -22.045516691935433,
+    "avg_nmse_tdl_d_db": -17.234704101763022,
+    "avg_nmse_db": -19.640110396849227
+  },
+  {
+    "method": "Sample Plug-in 2D-LMMSE",
+    "flops": 828000,
+    "real_params": 207360,
+    "memory_mb": 0.791015625,
+    "latency_ms": 0.037893999833613634,
+    "avg_nmse_tdl_b_db": -21.4767979272356,
+    "avg_nmse_tdl_d_db": -22.09106533934999,
+    "avg_nmse_db": -21.783931633292795
+  },
+  {
+    "method": "A-MMSE",
+    "flops": 828000,
+    "real_params": 207360,
+    "memory_mb": 0.791015625,
+    "latency_ms": 0.04162200028076768,
+    "avg_nmse_tdl_b_db": -21.09144928473739,
+    "avg_nmse_tdl_d_db": -22.068143010117886,
+    "avg_nmse_db": -21.579796147427636
+  },
+  {
+    "method": "RA-A-MMSE (r=72)",
+    "flops": 496080,
+    "real_params": 124416,
+    "memory_mb": 0.474609375,
+    "latency_ms": 0.08413599978666753,
+    "avg_nmse_tdl_b_db": -20.69396602920371,
+    "avg_nmse_tdl_d_db": -21.905997801622238,
+    "avg_nmse_db": -21.299981915412975
+  },
+  {
+    "method": "RA-A-MMSE (r=36)",
+    "flops": 247320,
+    "real_params": 62208,
+    "memory_mb": 0.2373046875,
+    "latency_ms": 0.07611199980601668,
+    "avg_nmse_tdl_b_db": -20.529956173575,
+    "avg_nmse_tdl_d_db": -21.708337815388717,
+    "avg_nmse_db": -21.11914699448186
+  },
+  {
+    "method": "RA-A-MMSE (r=14)",
+    "flops": 95300,
+    "real_params": 24192,
+    "memory_mb": 0.09228515625,
+    "latency_ms": 0.08898200001567602,
+    "avg_nmse_tdl_b_db": -19.662717265682485,
+    "avg_nmse_tdl_d_db": -19.82040921129691,
+    "avg_nmse_db": -19.741563238489697
+  }
+]

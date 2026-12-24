@@ -1,0 +1,181 @@
+step,scenario,snr_db,method,nmse_pbch_db,bler
+A,tdl_b_usrp_n78_step1,-8.0,In-Domain 2D-LMMSE,-5.7766,0.31925
+A,tdl_b_usrp_n78_step1,-8.0,Pooled 2D-LMMSE,-5.6486,0.33625
+A,tdl_b_usrp_n78_step1,-8.0,Cross-Scenario 2D-LMMSE,-4.6122,0.454
+A,tdl_b_usrp_n78_step1,-8.0,LS (1D + 3sym avg),1.921,0.95175
+A,tdl_b_usrp_n78_step1,-8.0,OAI filt8 + 3sym avg,1.9994,0.95525
+B,tdl_b_usrp_n78_step1,-8.0,Scenario + STO/CFO Cond Oracle,-6.8215,0.2235
+B,tdl_b_usrp_n78_step1,-8.0,Pooled + STO/CFO Cond Oracle,-6.5479,0.2435
+D,tdl_b_usrp_n78_step1,-8.0,W_all_snr (Single),-4.8916,0.35725
+D,tdl_b_usrp_n78_step1,-8.0,Pilot-est 9-Bank,-5.7648,0.31875
+D,tdl_b_usrp_n78_step1,-8.0,"Pilot-est 3-Bank {-6,0,10}",-5.6023,0.326
+A,tdl_b_usrp_n78_step1,-6.0,In-Domain 2D-LMMSE,-7.0727,0.01475
+A,tdl_b_usrp_n78_step1,-6.0,Pooled 2D-LMMSE,-6.9274,0.0225
+A,tdl_b_usrp_n78_step1,-6.0,Cross-Scenario 2D-LMMSE,-5.5317,0.1095
+A,tdl_b_usrp_n78_step1,-6.0,LS (1D + 3sym avg),-0.0641,0.36175
+A,tdl_b_usrp_n78_step1,-6.0,OAI filt8 + 3sym avg,0.0092,0.37475
+B,tdl_b_usrp_n78_step1,-6.0,Scenario + STO/CFO Cond Oracle,-8.059,0.01075
+B,tdl_b_usrp_n78_step1,-6.0,Pooled + STO/CFO Cond Oracle,-7.8085,0.011
+D,tdl_b_usrp_n78_step1,-6.0,W_all_snr (Single),-6.667,0.01575
+D,tdl_b_usrp_n78_step1,-6.0,Pilot-est 9-Bank,-7.0464,0.0155
+D,tdl_b_usrp_n78_step1,-6.0,"Pilot-est 3-Bank {-6,0,10}",-7.0727,0.01475
+A,tdl_b_usrp_n78_step1,-4.0,In-Domain 2D-LMMSE,-8.4454,0.00075
+A,tdl_b_usrp_n78_step1,-4.0,Pooled 2D-LMMSE,-8.2913,0.001
+A,tdl_b_usrp_n78_step1,-4.0,Cross-Scenario 2D-LMMSE,-6.4998,0.01825
+A,tdl_b_usrp_n78_step1,-4.0,LS (1D + 3sym avg),-2.0523,0.011
+A,tdl_b_usrp_n78_step1,-4.0,OAI filt8 + 3sym avg,-1.9763,0.0115
+B,tdl_b_usrp_n78_step1,-4.0,Scenario + STO/CFO Cond Oracle,-9.4302,0.001
+B,tdl_b_usrp_n78_step1,-4.0,Pooled + STO/CFO Cond Oracle,-9.1929,0.00075
+D,tdl_b_usrp_n78_step1,-4.0,W_all_snr (Single),-8.3483,0.00075
+D,tdl_b_usrp_n78_step1,-4.0,Pilot-est 9-Bank,-8.4285,0.00075
+D,tdl_b_usrp_n78_step1,-4.0,"Pilot-est 3-Bank {-6,0,10}",-8.333,0.00075
+A,tdl_b_usrp_n78_step1,-2.0,In-Domain 2D-LMMSE,-9.9718,0.0
+A,tdl_b_usrp_n78_step1,-2.0,Pooled 2D-LMMSE,-9.8065,0.0
+A,tdl_b_usrp_n78_step1,-2.0,Cross-Scenario 2D-LMMSE,-7.5666,0.003
+A,tdl_b_usrp_n78_step1,-2.0,LS (1D + 3sym avg),-4.0552,0.00075
+A,tdl_b_usrp_n78_step1,-2.0,OAI filt8 + 3sym avg,-3.9803,0.00075
+B,tdl_b_usrp_n78_step1,-2.0,Scenario + STO/CFO Cond Oracle,-10.9033,0.0
+B,tdl_b_usrp_n78_step1,-2.0,Pooled + STO/CFO Cond Oracle,-10.6789,0.0
+D,tdl_b_usrp_n78_step1,-2.0,W_all_snr (Single),-9.9812,0.0
+D,tdl_b_usrp_n78_step1,-2.0,Pilot-est 9-Bank,-9.9575,0.0
+D,tdl_b_usrp_n78_step1,-2.0,"Pilot-est 3-Bank {-6,0,10}",-9.7771,0.00025
+A,tdl_b_usrp_n78_step1,0.0,In-Domain 2D-LMMSE,-11.4729,0.0
+A,tdl_b_usrp_n78_step1,0.0,Pooled 2D-LMMSE,-11.2922,0.0
+A,tdl_b_usrp_n78_step1,0.0,Cross-Scenario 2D-LMMSE,-8.6655,0.0
+A,tdl_b_usrp_n78_step1,0.0,LS (1D + 3sym avg),-6.0382,0.0
+A,tdl_b_usrp_n78_step1,0.0,OAI filt8 + 3sym avg,-5.9663,0.0
+B,tdl_b_usrp_n78_step1,0.0,Scenario + STO/CFO Cond Oracle,-12.3822,0.0
+B,tdl_b_usrp_n78_step1,0.0,Pooled + STO/CFO Cond Oracle,-12.1554,0.0
+D,tdl_b_usrp_n78_step1,0.0,W_all_snr (Single),-11.362,0.0
+D,tdl_b_usrp_n78_step1,0.0,Pilot-est 9-Bank,-11.4644,0.0
+D,tdl_b_usrp_n78_step1,0.0,"Pilot-est 3-Bank {-6,0,10}",-11.4729,0.0
+A,tdl_b_usrp_n78_step1,2.0,In-Domain 2D-LMMSE,-13.0508,0.0
+A,tdl_b_usrp_n78_step1,2.0,Pooled 2D-LMMSE,-12.845,0.0
+A,tdl_b_usrp_n78_step1,2.0,Cross-Scenario 2D-LMMSE,-9.8941,0.0
+A,tdl_b_usrp_n78_step1,2.0,LS (1D + 3sym avg),-8.0125,0.0
+A,tdl_b_usrp_n78_step1,2.0,OAI filt8 + 3sym avg,-7.942,0.0
+B,tdl_b_usrp_n78_step1,2.0,Scenario + STO/CFO Cond Oracle,-13.9765,0.0
+B,tdl_b_usrp_n78_step1,2.0,Pooled + STO/CFO Cond Oracle,-13.7391,0.0
+D,tdl_b_usrp_n78_step1,2.0,W_all_snr (Single),-12.5492,0.0
+D,tdl_b_usrp_n78_step1,2.0,Pilot-est 9-Bank,-13.0443,0.0
+D,tdl_b_usrp_n78_step1,2.0,"Pilot-est 3-Bank {-6,0,10}",-13.0237,0.0
+A,tdl_b_usrp_n78_step1,5.0,In-Domain 2D-LMMSE,-15.4662,0.0
+A,tdl_b_usrp_n78_step1,5.0,Pooled 2D-LMMSE,-15.2248,0.0
+A,tdl_b_usrp_n78_step1,5.0,Cross-Scenario 2D-LMMSE,-12.0352,0.0
+A,tdl_b_usrp_n78_step1,5.0,LS (1D + 3sym avg),-10.9499,0.0
+A,tdl_b_usrp_n78_step1,5.0,OAI filt8 + 3sym avg,-10.8799,0.0
+B,tdl_b_usrp_n78_step1,5.0,Scenario + STO/CFO Cond Oracle,-16.4693,0.0
+B,tdl_b_usrp_n78_step1,5.0,Pooled + STO/CFO Cond Oracle,-16.2275,0.0
+D,tdl_b_usrp_n78_step1,5.0,W_all_snr (Single),-13.9395,0.0
+D,tdl_b_usrp_n78_step1,5.0,Pilot-est 9-Bank,-15.4468,0.0
+D,tdl_b_usrp_n78_step1,5.0,"Pilot-est 3-Bank {-6,0,10}",-15.0105,0.0
+A,tdl_b_usrp_n78_step1,10.0,In-Domain 2D-LMMSE,-19.6371,
+A,tdl_b_usrp_n78_step1,10.0,Pooled 2D-LMMSE,-19.346,
+A,tdl_b_usrp_n78_step1,10.0,Cross-Scenario 2D-LMMSE,-16.2573,
+A,tdl_b_usrp_n78_step1,10.0,LS (1D + 3sym avg),-15.7112,
+A,tdl_b_usrp_n78_step1,10.0,OAI filt8 + 3sym avg,-15.6557,
+B,tdl_b_usrp_n78_step1,10.0,Scenario + STO/CFO Cond Oracle,-20.8826,
+B,tdl_b_usrp_n78_step1,10.0,Pooled + STO/CFO Cond Oracle,-20.6163,
+D,tdl_b_usrp_n78_step1,10.0,W_all_snr (Single),-15.2425,
+D,tdl_b_usrp_n78_step1,10.0,Pilot-est 9-Bank,-19.4933,
+D,tdl_b_usrp_n78_step1,10.0,"Pilot-est 3-Bank {-6,0,10}",-19.5975,
+A,tdl_b_usrp_n78_step1,20.0,In-Domain 2D-LMMSE,-28.0731,
+A,tdl_b_usrp_n78_step1,20.0,Pooled 2D-LMMSE,-27.934,
+A,tdl_b_usrp_n78_step1,20.0,Cross-Scenario 2D-LMMSE,-25.4223,
+A,tdl_b_usrp_n78_step1,20.0,LS (1D + 3sym avg),-23.387,
+A,tdl_b_usrp_n78_step1,20.0,OAI filt8 + 3sym avg,-23.4421,
+B,tdl_b_usrp_n78_step1,20.0,Scenario + STO/CFO Cond Oracle,-29.8977,
+B,tdl_b_usrp_n78_step1,20.0,Pooled + STO/CFO Cond Oracle,-29.6477,
+D,tdl_b_usrp_n78_step1,20.0,W_all_snr (Single),-15.9203,
+D,tdl_b_usrp_n78_step1,20.0,Pilot-est 9-Bank,-25.9998,
+D,tdl_b_usrp_n78_step1,20.0,"Pilot-est 3-Bank {-6,0,10}",-26.0596,
+A,tdl_d_usrp_n78_step1,-8.0,In-Domain 2D-LMMSE,-7.2277,0.12375
+A,tdl_d_usrp_n78_step1,-8.0,Pooled 2D-LMMSE,-6.7539,0.15475
+A,tdl_d_usrp_n78_step1,-8.0,Cross-Scenario 2D-LMMSE,-5.9866,0.22025
+A,tdl_d_usrp_n78_step1,-8.0,LS (1D + 3sym avg),1.9448,0.93375
+A,tdl_d_usrp_n78_step1,-8.0,OAI filt8 + 3sym avg,2.0227,0.93725
+B,tdl_d_usrp_n78_step1,-8.0,Scenario + STO/CFO Cond Oracle,-11.1466,0.03375
+B,tdl_d_usrp_n78_step1,-8.0,Pooled + STO/CFO Cond Oracle,-9.2581,0.052
+D,tdl_d_usrp_n78_step1,-8.0,W_all_snr (Single),-6.6666,0.134
+D,tdl_d_usrp_n78_step1,-8.0,Pilot-est 9-Bank,-7.2233,0.1235
+D,tdl_d_usrp_n78_step1,-8.0,"Pilot-est 3-Bank {-6,0,10}",-7.1167,0.12525
+A,tdl_d_usrp_n78_step1,-6.0,In-Domain 2D-LMMSE,-8.644,0.00025
+A,tdl_d_usrp_n78_step1,-6.0,Pooled 2D-LMMSE,-8.0396,0.0005
+A,tdl_d_usrp_n78_step1,-6.0,Cross-Scenario 2D-LMMSE,-7.2128,0.00325
+A,tdl_d_usrp_n78_step1,-6.0,LS (1D + 3sym avg),-0.0234,0.264
+A,tdl_d_usrp_n78_step1,-6.0,OAI filt8 + 3sym avg,0.0496,0.27575
+B,tdl_d_usrp_n78_step1,-6.0,Scenario + STO/CFO Cond Oracle,-12.2917,0.0
+B,tdl_d_usrp_n78_step1,-6.0,Pooled + STO/CFO Cond Oracle,-10.2247,0.0
+D,tdl_d_usrp_n78_step1,-6.0,W_all_snr (Single),-8.4049,0.0
+D,tdl_d_usrp_n78_step1,-6.0,Pilot-est 9-Bank,-8.6288,0.00025
+D,tdl_d_usrp_n78_step1,-6.0,"Pilot-est 3-Bank {-6,0,10}",-8.644,0.00025
+A,tdl_d_usrp_n78_step1,-4.0,In-Domain 2D-LMMSE,-10.1106,0.0
+A,tdl_d_usrp_n78_step1,-4.0,Pooled 2D-LMMSE,-9.3626,0.0
+A,tdl_d_usrp_n78_step1,-4.0,Cross-Scenario 2D-LMMSE,-8.4841,0.0
+A,tdl_d_usrp_n78_step1,-4.0,LS (1D + 3sym avg),-1.9881,0.0015
+A,tdl_d_usrp_n78_step1,-4.0,OAI filt8 + 3sym avg,-1.9131,0.0015
+B,tdl_d_usrp_n78_step1,-4.0,Scenario + STO/CFO Cond Oracle,-13.5261,0.0
+B,tdl_d_usrp_n78_step1,-4.0,Pooled + STO/CFO Cond Oracle,-11.3525,0.0
+D,tdl_d_usrp_n78_step1,-4.0,W_all_snr (Single),-10.0636,0.0
+D,tdl_d_usrp_n78_step1,-4.0,Pilot-est 9-Bank,-10.0964,0.0
+D,tdl_d_usrp_n78_step1,-4.0,"Pilot-est 3-Bank {-6,0,10}",-10.0037,0.0
+A,tdl_d_usrp_n78_step1,-2.0,In-Domain 2D-LMMSE,-11.6989,0.0
+A,tdl_d_usrp_n78_step1,-2.0,Pooled 2D-LMMSE,-10.8014,0.0
+A,tdl_d_usrp_n78_step1,-2.0,Cross-Scenario 2D-LMMSE,-9.8516,0.0
+A,tdl_d_usrp_n78_step1,-2.0,LS (1D + 3sym avg),-3.9532,0.0
+A,tdl_d_usrp_n78_step1,-2.0,OAI filt8 + 3sym avg,-3.8796,0.0
+B,tdl_d_usrp_n78_step1,-2.0,Scenario + STO/CFO Cond Oracle,-14.72,0.0
+B,tdl_d_usrp_n78_step1,-2.0,Pooled + STO/CFO Cond Oracle,-12.5521,0.0
+D,tdl_d_usrp_n78_step1,-2.0,W_all_snr (Single),-11.6942,0.0
+D,tdl_d_usrp_n78_step1,-2.0,Pilot-est 9-Bank,-11.6903,0.0
+D,tdl_d_usrp_n78_step1,-2.0,"Pilot-est 3-Bank {-6,0,10}",-11.5887,0.0
+A,tdl_d_usrp_n78_step1,0.0,In-Domain 2D-LMMSE,-13.1749,0.0
+A,tdl_d_usrp_n78_step1,0.0,Pooled 2D-LMMSE,-12.186,0.0
+A,tdl_d_usrp_n78_step1,0.0,Cross-Scenario 2D-LMMSE,-11.1779,0.0
+A,tdl_d_usrp_n78_step1,0.0,LS (1D + 3sym avg),-5.8761,0.0
+A,tdl_d_usrp_n78_step1,0.0,OAI filt8 + 3sym avg,-5.8057,0.0
+B,tdl_d_usrp_n78_step1,0.0,Scenario + STO/CFO Cond Oracle,-15.9068,0.0
+B,tdl_d_usrp_n78_step1,0.0,Pooled + STO/CFO Cond Oracle,-13.7741,0.0
+D,tdl_d_usrp_n78_step1,0.0,W_all_snr (Single),-13.0492,0.0
+D,tdl_d_usrp_n78_step1,0.0,Pilot-est 9-Bank,-13.1657,0.0
+D,tdl_d_usrp_n78_step1,0.0,"Pilot-est 3-Bank {-6,0,10}",-13.1749,0.0
+A,tdl_d_usrp_n78_step1,2.0,In-Domain 2D-LMMSE,-14.661,0.0
+A,tdl_d_usrp_n78_step1,2.0,Pooled 2D-LMMSE,-13.6002,0.0
+A,tdl_d_usrp_n78_step1,2.0,Cross-Scenario 2D-LMMSE,-12.5172,0.0
+A,tdl_d_usrp_n78_step1,2.0,LS (1D + 3sym avg),-7.7566,0.0
+A,tdl_d_usrp_n78_step1,2.0,OAI filt8 + 3sym avg,-7.6888,0.0
+B,tdl_d_usrp_n78_step1,2.0,Scenario + STO/CFO Cond Oracle,-17.0711,0.0
+B,tdl_d_usrp_n78_step1,2.0,Pooled + STO/CFO Cond Oracle,-15.0921,0.0
+D,tdl_d_usrp_n78_step1,2.0,W_all_snr (Single),-14.2444,0.0
+D,tdl_d_usrp_n78_step1,2.0,Pilot-est 9-Bank,-14.6562,0.0
+D,tdl_d_usrp_n78_step1,2.0,"Pilot-est 3-Bank {-6,0,10}",-14.6113,0.0
+A,tdl_d_usrp_n78_step1,5.0,In-Domain 2D-LMMSE,-16.8284,0.0
+A,tdl_d_usrp_n78_step1,5.0,Pooled 2D-LMMSE,-15.7694,0.0
+A,tdl_d_usrp_n78_step1,5.0,Cross-Scenario 2D-LMMSE,-14.5126,0.0
+A,tdl_d_usrp_n78_step1,5.0,LS (1D + 3sym avg),-10.4587,0.0
+A,tdl_d_usrp_n78_step1,5.0,OAI filt8 + 3sym avg,-10.393,0.0
+B,tdl_d_usrp_n78_step1,5.0,Scenario + STO/CFO Cond Oracle,-18.9043,0.0
+B,tdl_d_usrp_n78_step1,5.0,Pooled + STO/CFO Cond Oracle,-17.1797,0.0
+D,tdl_d_usrp_n78_step1,5.0,W_all_snr (Single),-15.552,0.0
+D,tdl_d_usrp_n78_step1,5.0,Pilot-est 9-Bank,-16.8092,0.0
+D,tdl_d_usrp_n78_step1,5.0,"Pilot-est 3-Bank {-6,0,10}",-16.3258,0.0
+A,tdl_d_usrp_n78_step1,10.0,In-Domain 2D-LMMSE,-20.5488,
+A,tdl_d_usrp_n78_step1,10.0,Pooled 2D-LMMSE,-19.6598,
+A,tdl_d_usrp_n78_step1,10.0,Cross-Scenario 2D-LMMSE,-17.9893,
+A,tdl_d_usrp_n78_step1,10.0,LS (1D + 3sym avg),-14.3736,
+A,tdl_d_usrp_n78_step1,10.0,OAI filt8 + 3sym avg,-14.325,
+B,tdl_d_usrp_n78_step1,10.0,Scenario + STO/CFO Cond Oracle,-22.3305,
+B,tdl_d_usrp_n78_step1,10.0,Pooled + STO/CFO Cond Oracle,-21.0806,
+D,tdl_d_usrp_n78_step1,10.0,W_all_snr (Single),-16.8149,
+D,tdl_d_usrp_n78_step1,10.0,Pilot-est 9-Bank,-20.348,
+D,tdl_d_usrp_n78_step1,10.0,"Pilot-est 3-Bank {-6,0,10}",-20.5457,
+A,tdl_d_usrp_n78_step1,20.0,In-Domain 2D-LMMSE,-28.7288,
+A,tdl_d_usrp_n78_step1,20.0,Pooled 2D-LMMSE,-28.19,
+A,tdl_d_usrp_n78_step1,20.0,Cross-Scenario 2D-LMMSE,-26.6475,
+A,tdl_d_usrp_n78_step1,20.0,LS (1D + 3sym avg),-18.4492,
+A,tdl_d_usrp_n78_step1,20.0,OAI filt8 + 3sym avg,-18.4463,
+B,tdl_d_usrp_n78_step1,20.0,Scenario + STO/CFO Cond Oracle,-30.2737,
+B,tdl_d_usrp_n78_step1,20.0,Pooled + STO/CFO Cond Oracle,-29.5936,
+D,tdl_d_usrp_n78_step1,20.0,W_all_snr (Single),-17.4561,
+D,tdl_d_usrp_n78_step1,20.0,Pilot-est 9-Bank,-26.0806,
+D,tdl_d_usrp_n78_step1,20.0,"Pilot-est 3-Bank {-6,0,10}",-26.0758,
