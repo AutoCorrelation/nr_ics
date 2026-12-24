@@ -1,0 +1,105 @@
+scenario,snr_db,method,flops_m,params,nmse_pbch_db
+tdl_b_usrp_n78_step1,-6.0,In-Domain 2D-LMMSE,0.828,829440,-7.0727
+tdl_b_usrp_n78_step1,-6.0,STO/CFO Cond Oracle,0.828,829440,-8.059
+tdl_b_usrp_n78_step1,-6.0,Coarse Derot + 2D-LMMSE,0.846,829440,-4.9155
+tdl_b_usrp_n78_step1,-6.0,Direct-12x1 (Baseline),20.999,155024,-7.551
+tdl_b_usrp_n78_step1,-6.0,Direct-12x3 (No Mask/Pos),7.58,157040,-7.2565
+tdl_b_usrp_n78_step1,-6.0,Direct-12x3 + Mask/Pos,7.766,164208,-7.3023
+tdl_b_usrp_n78_step1,-6.0,Complex-12x3-Lite + DWConv,2.558,52464,-7.0749
+tdl_b_usrp_n78_step1,-6.0,Complex-12x3-Lite + Overlap,2.633,54256,-7.2349
+tdl_b_usrp_n78_step1,-6.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-4.8036
+tdl_b_usrp_n78_step1,-6.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-5.0592
+tdl_b_usrp_n78_step1,0.0,In-Domain 2D-LMMSE,0.828,829440,-11.4729
+tdl_b_usrp_n78_step1,0.0,STO/CFO Cond Oracle,0.828,829440,-12.3822
+tdl_b_usrp_n78_step1,0.0,Coarse Derot + 2D-LMMSE,0.846,829440,-11.4628
+tdl_b_usrp_n78_step1,0.0,Direct-12x1 (Baseline),20.999,155024,-12.0242
+tdl_b_usrp_n78_step1,0.0,Direct-12x3 (No Mask/Pos),7.58,157040,-11.5795
+tdl_b_usrp_n78_step1,0.0,Direct-12x3 + Mask/Pos,7.766,164208,-11.6086
+tdl_b_usrp_n78_step1,0.0,Complex-12x3-Lite + DWConv,2.558,52464,-11.5499
+tdl_b_usrp_n78_step1,0.0,Complex-12x3-Lite + Overlap,2.633,54256,-11.4474
+tdl_b_usrp_n78_step1,0.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-11.3658
+tdl_b_usrp_n78_step1,0.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-11.4475
+tdl_b_usrp_n78_step1,10.0,In-Domain 2D-LMMSE,0.828,829440,-19.6371
+tdl_b_usrp_n78_step1,10.0,STO/CFO Cond Oracle,0.828,829440,-20.8826
+tdl_b_usrp_n78_step1,10.0,Coarse Derot + 2D-LMMSE,0.846,829440,-20.2871
+tdl_b_usrp_n78_step1,10.0,Direct-12x1 (Baseline),20.999,155024,-19.6743
+tdl_b_usrp_n78_step1,10.0,Direct-12x3 (No Mask/Pos),7.58,157040,-19.8657
+tdl_b_usrp_n78_step1,10.0,Direct-12x3 + Mask/Pos,7.766,164208,-19.8163
+tdl_b_usrp_n78_step1,10.0,Complex-12x3-Lite + DWConv,2.558,52464,-19.6515
+tdl_b_usrp_n78_step1,10.0,Complex-12x3-Lite + Overlap,2.633,54256,-19.454
+tdl_b_usrp_n78_step1,10.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-20.1637
+tdl_b_usrp_n78_step1,10.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-20.1608
+tdl_b_usrp_n78_step1,20.0,In-Domain 2D-LMMSE,0.828,829440,-28.0731
+tdl_b_usrp_n78_step1,20.0,STO/CFO Cond Oracle,0.828,829440,-29.8977
+tdl_b_usrp_n78_step1,20.0,Coarse Derot + 2D-LMMSE,0.846,829440,-29.2417
+tdl_b_usrp_n78_step1,20.0,Direct-12x1 (Baseline),20.999,155024,-27.7817
+tdl_b_usrp_n78_step1,20.0,Direct-12x3 (No Mask/Pos),7.58,157040,-27.8332
+tdl_b_usrp_n78_step1,20.0,Direct-12x3 + Mask/Pos,7.766,164208,-27.5732
+tdl_b_usrp_n78_step1,20.0,Complex-12x3-Lite + DWConv,2.558,52464,-27.5348
+tdl_b_usrp_n78_step1,20.0,Complex-12x3-Lite + Overlap,2.633,54256,-27.5257
+tdl_b_usrp_n78_step1,20.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-27.8841
+tdl_b_usrp_n78_step1,20.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-28.6771
+tdl_d_usrp_n78_step1,-6.0,In-Domain 2D-LMMSE,0.828,829440,-8.644
+tdl_d_usrp_n78_step1,-6.0,STO/CFO Cond Oracle,0.828,829440,-12.2917
+tdl_d_usrp_n78_step1,-6.0,Coarse Derot + 2D-LMMSE,0.846,829440,-5.2691
+tdl_d_usrp_n78_step1,-6.0,Direct-12x1 (Baseline),20.999,155024,-11.5198
+tdl_d_usrp_n78_step1,-6.0,Direct-12x3 (No Mask/Pos),7.58,157040,-11.557
+tdl_d_usrp_n78_step1,-6.0,Direct-12x3 + Mask/Pos,7.766,164208,-11.4015
+tdl_d_usrp_n78_step1,-6.0,Complex-12x3-Lite + DWConv,2.558,52464,-10.8184
+tdl_d_usrp_n78_step1,-6.0,Complex-12x3-Lite + Overlap,2.633,54256,-10.9016
+tdl_d_usrp_n78_step1,-6.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-5.1614
+tdl_d_usrp_n78_step1,-6.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-6.7633
+tdl_d_usrp_n78_step1,0.0,In-Domain 2D-LMMSE,0.828,829440,-13.1749
+tdl_d_usrp_n78_step1,0.0,STO/CFO Cond Oracle,0.828,829440,-15.9068
+tdl_d_usrp_n78_step1,0.0,Coarse Derot + 2D-LMMSE,0.846,829440,-13.385
+tdl_d_usrp_n78_step1,0.0,Direct-12x1 (Baseline),20.999,155024,-15.1808
+tdl_d_usrp_n78_step1,0.0,Direct-12x3 (No Mask/Pos),7.58,157040,-14.9181
+tdl_d_usrp_n78_step1,0.0,Direct-12x3 + Mask/Pos,7.766,164208,-14.8826
+tdl_d_usrp_n78_step1,0.0,Complex-12x3-Lite + DWConv,2.558,52464,-14.4024
+tdl_d_usrp_n78_step1,0.0,Complex-12x3-Lite + Overlap,2.633,54256,-14.2269
+tdl_d_usrp_n78_step1,0.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-13.2996
+tdl_d_usrp_n78_step1,0.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-14.162
+tdl_d_usrp_n78_step1,10.0,In-Domain 2D-LMMSE,0.828,829440,-20.5488
+tdl_d_usrp_n78_step1,10.0,STO/CFO Cond Oracle,0.828,829440,-22.3305
+tdl_d_usrp_n78_step1,10.0,Coarse Derot + 2D-LMMSE,0.846,829440,-22.0245
+tdl_d_usrp_n78_step1,10.0,Direct-12x1 (Baseline),20.999,155024,-21.2182
+tdl_d_usrp_n78_step1,10.0,Direct-12x3 (No Mask/Pos),7.58,157040,-20.9788
+tdl_d_usrp_n78_step1,10.0,Direct-12x3 + Mask/Pos,7.766,164208,-20.9686
+tdl_d_usrp_n78_step1,10.0,Complex-12x3-Lite + DWConv,2.558,52464,-20.5074
+tdl_d_usrp_n78_step1,10.0,Complex-12x3-Lite + Overlap,2.633,54256,-20.3187
+tdl_d_usrp_n78_step1,10.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-21.6936
+tdl_d_usrp_n78_step1,10.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-21.7278
+tdl_d_usrp_n78_step1,20.0,In-Domain 2D-LMMSE,0.828,829440,-28.7288
+tdl_d_usrp_n78_step1,20.0,STO/CFO Cond Oracle,0.828,829440,-30.2737
+tdl_d_usrp_n78_step1,20.0,Coarse Derot + 2D-LMMSE,0.846,829440,-30.0917
+tdl_d_usrp_n78_step1,20.0,Direct-12x1 (Baseline),20.999,155024,-28.3138
+tdl_d_usrp_n78_step1,20.0,Direct-12x3 (No Mask/Pos),7.58,157040,-27.939
+tdl_d_usrp_n78_step1,20.0,Direct-12x3 + Mask/Pos,7.766,164208,-28.1513
+tdl_d_usrp_n78_step1,20.0,Complex-12x3-Lite + DWConv,2.558,52464,-28.2289
+tdl_d_usrp_n78_step1,20.0,Complex-12x3-Lite + Overlap,2.633,54256,-28.3033
+tdl_d_usrp_n78_step1,20.0,Coarse Derot + AMMSE (W_eff),0.846,829440,-28.2278
+tdl_d_usrp_n78_step1,20.0,Coarse Derot + Complex-12x3-Lite,2.576,52464,-29.3955
+tdl_b_usrp_n78_step1,-6.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-7.0975
+tdl_b_usrp_n78_step1,-6.0,STO/CFO-Cond Oracle [Bound],0.0,0,-8.1235
+tdl_b_usrp_n78_step1,-6.0,Per-Frame Oracle [Bound],0.0,0,-15.6309
+tdl_b_usrp_n78_step1,0.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-11.5131
+tdl_b_usrp_n78_step1,0.0,STO/CFO-Cond Oracle [Bound],0.0,0,-12.4808
+tdl_b_usrp_n78_step1,0.0,Per-Frame Oracle [Bound],0.0,0,-21.6114
+tdl_b_usrp_n78_step1,10.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-19.6939
+tdl_b_usrp_n78_step1,10.0,STO/CFO-Cond Oracle [Bound],0.0,0,-21.0014
+tdl_b_usrp_n78_step1,10.0,Per-Frame Oracle [Bound],0.0,0,-31.573
+tdl_b_usrp_n78_step1,20.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-28.1332
+tdl_b_usrp_n78_step1,20.0,STO/CFO-Cond Oracle [Bound],0.0,0,-30.1234
+tdl_b_usrp_n78_step1,20.0,Per-Frame Oracle [Bound],0.0,0,-41.6092
+tdl_d_usrp_n78_step1,-6.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-8.6494
+tdl_d_usrp_n78_step1,-6.0,STO/CFO-Cond Oracle [Bound],0.0,0,-12.3155
+tdl_d_usrp_n78_step1,-6.0,Per-Frame Oracle [Bound],0.0,0,-15.6404
+tdl_d_usrp_n78_step1,0.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-13.1881
+tdl_d_usrp_n78_step1,0.0,STO/CFO-Cond Oracle [Bound],0.0,0,-15.9669
+tdl_d_usrp_n78_step1,0.0,Per-Frame Oracle [Bound],0.0,0,-21.6093
+tdl_d_usrp_n78_step1,10.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-20.5867
+tdl_d_usrp_n78_step1,10.0,STO/CFO-Cond Oracle [Bound],0.0,0,-22.5006
+tdl_d_usrp_n78_step1,10.0,Per-Frame Oracle [Bound],0.0,0,-31.6156
+tdl_d_usrp_n78_step1,20.0,Test-Oracle 2D-LMMSE [Bound],0.0,0,-28.7756
+tdl_d_usrp_n78_step1,20.0,STO/CFO-Cond Oracle [Bound],0.0,0,-30.5115
+tdl_d_usrp_n78_step1,20.0,Per-Frame Oracle [Bound],0.0,0,-41.598

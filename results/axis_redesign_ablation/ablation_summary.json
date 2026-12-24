@@ -1,0 +1,2167 @@
+{
+  "flops_map": {
+    "In-Domain 2D-LMMSE": 828000.0,
+    "STO/CFO Cond Oracle": 828000.0,
+    "Coarse Derot + 2D-LMMSE": 846000.0,
+    "Coarse Derot + AMMSE (W_eff)": 846000.0,
+    "Direct-12x1 (Baseline)": 20999072.0,
+    "Direct-12x3 (No Mask/Pos)": 7579552.0,
+    "Direct-12x3 + Mask/Pos": 7766432.0,
+    "Complex-12x3-Lite + DWConv": 2558368.0,
+    "Complex-12x3-Lite + Overlap": 2632608.0,
+    "Coarse Derot + Complex-12x3-Lite": 2576368.0
+  },
+  "params_map": {
+    "In-Domain 2D-LMMSE": 829440,
+    "STO/CFO Cond Oracle": 829440,
+    "Coarse Derot + 2D-LMMSE": 829440,
+    "Coarse Derot + AMMSE (W_eff)": 829440,
+    "Direct-12x1 (Baseline)": 155024,
+    "Direct-12x3 (No Mask/Pos)": 157040,
+    "Direct-12x3 + Mask/Pos": 164208,
+    "Complex-12x3-Lite + DWConv": 52464,
+    "Complex-12x3-Lite + Overlap": 54256,
+    "Coarse Derot + Complex-12x3-Lite": 52464
+  },
+  "rows": [
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -7.0727
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -8.059
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -4.9155
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -7.551
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -7.2565
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -7.3023
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -7.0749
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -7.2349
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -4.8036
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -5.0592
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -11.4729
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -12.3822
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -11.4628
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -12.0242
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -11.5795
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -11.6086
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -11.5499
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -11.4474
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -11.3658
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -11.4475
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -19.6371
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -20.8826
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -20.2871
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -19.6743
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -19.8657
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -19.8163
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -19.6515
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -19.454
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -20.1637
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -20.1608
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -28.0731
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -29.8977
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -29.2417
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -27.7817
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -27.8332
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -27.5732
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -27.5348
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -27.5257
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -27.8841
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -28.6771
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -8.644
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -12.2917
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -5.2691
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -11.5198
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -11.557
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -11.4015
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -10.8184
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -10.9016
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -5.1614
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -6.7633
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -13.1749
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -15.9068
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -13.385
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -15.1808
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -14.9181
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -14.8826
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -14.4024
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -14.2269
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -13.2996
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -14.162
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -20.5488
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -22.3305
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -22.0245
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -21.2182
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -20.9788
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -20.9686
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -20.5074
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -20.3187
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -21.6936
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -21.7278
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "In-Domain 2D-LMMSE",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -28.7288
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "STO/CFO Cond Oracle",
+      "flops_m": 0.828,
+      "params": 829440,
+      "nmse_pbch_db": -30.2737
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Coarse Derot + 2D-LMMSE",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -30.0917
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Direct-12x1 (Baseline)",
+      "flops_m": 20.999,
+      "params": 155024,
+      "nmse_pbch_db": -28.3138
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Direct-12x3 (No Mask/Pos)",
+      "flops_m": 7.58,
+      "params": 157040,
+      "nmse_pbch_db": -27.939
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Direct-12x3 + Mask/Pos",
+      "flops_m": 7.766,
+      "params": 164208,
+      "nmse_pbch_db": -28.1513
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Complex-12x3-Lite + DWConv",
+      "flops_m": 2.558,
+      "params": 52464,
+      "nmse_pbch_db": -28.2289
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Complex-12x3-Lite + Overlap",
+      "flops_m": 2.633,
+      "params": 54256,
+      "nmse_pbch_db": -28.3033
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "flops_m": 0.846,
+      "params": 829440,
+      "nmse_pbch_db": -28.2278
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "flops_m": 2.576,
+      "params": 52464,
+      "nmse_pbch_db": -29.3955
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -7.0975
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -8.1235
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -15.6309
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -11.5131
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -12.4808
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -21.6114
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -19.6939
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -21.0014
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -31.573
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -28.1332
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -30.1234
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -41.6092
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -8.6494
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -12.3155
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -15.6404
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -13.1881
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -15.9669
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -21.6093
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -20.5867
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -22.5006
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -31.6156
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -28.7756
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -30.5115
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Per-Frame Oracle [Bound]",
+      "flops_m": 0.0,
+      "params": 0,
+      "nmse_pbch_db": -41.598
+    }
+  ],
+  "exp0_rb_boundary": {
+    "tdl_b_usrp_n78_step1_snr0.0": {
+      "In-Domain 2D-LMMSE": {
+        "per_mod12_db": [
+          -11.369,
+          -11.4328,
+          -11.4803,
+          -11.5328,
+          -11.5458,
+          -11.548,
+          -11.5393,
+          -11.5341,
+          -11.549,
+          -11.4879,
+          -11.4223,
+          -11.3623
+        ],
+        "interior_db": -11.5272,
+        "edge_db": -11.3963,
+        "edge_minus_interior_db": 0.1309,
+        "outer_8rb_db": -11.8337,
+        "center_12rb_db": -11.147
+      },
+      "Direct-12x1 (Baseline)": {
+        "per_mod12_db": [
+          -11.8367,
+          -11.9067,
+          -12.0127,
+          -12.1285,
+          -12.1753,
+          -12.1488,
+          -12.1499,
+          -12.1528,
+          -12.1536,
+          -12.0094,
+          -11.906,
+          -11.8203
+        ],
+        "interior_db": -12.1162,
+        "edge_db": -11.867,
+        "edge_minus_interior_db": 0.2492,
+        "outer_8rb_db": -12.2203,
+        "center_12rb_db": -11.8439
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "per_mod12_db": [
+          -11.376,
+          -11.4793,
+          -11.5856,
+          -11.6881,
+          -11.7107,
+          -11.7029,
+          -11.7124,
+          -11.7068,
+          -11.6958,
+          -11.5707,
+          -11.4753,
+          -11.3748
+        ],
+        "interior_db": -11.6715,
+        "edge_db": -11.4257,
+        "edge_minus_interior_db": 0.2458,
+        "outer_8rb_db": -11.817,
+        "center_12rb_db": -11.3625
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "per_mod12_db": [
+          -11.4546,
+          -11.538,
+          -11.6215,
+          -11.6984,
+          -11.7155,
+          -11.7078,
+          -11.7063,
+          -11.7005,
+          -11.7034,
+          -11.6125,
+          -11.5289,
+          -11.4331
+        ],
+        "interior_db": -11.6832,
+        "edge_db": -11.4881,
+        "edge_minus_interior_db": 0.1951,
+        "outer_8rb_db": -11.889,
+        "center_12rb_db": -11.3521
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "per_mod12_db": [
+          -11.3705,
+          -11.4923,
+          -11.5508,
+          -11.6525,
+          -11.6495,
+          -11.6499,
+          -11.6506,
+          -11.6427,
+          -11.6601,
+          -11.5516,
+          -11.4941,
+          -11.3622
+        ],
+        "interior_db": -11.6259,
+        "edge_db": -11.4289,
+        "edge_minus_interior_db": 0.1971,
+        "outer_8rb_db": -11.8413,
+        "center_12rb_db": -11.2848
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "per_mod12_db": [
+          -11.2557,
+          -11.3984,
+          -11.461,
+          -11.5539,
+          -11.5575,
+          -11.5653,
+          -11.5587,
+          -11.5416,
+          -11.5572,
+          -11.4516,
+          -11.3775,
+          -11.2148
+        ],
+        "interior_db": -11.5308,
+        "edge_db": -11.3104,
+        "edge_minus_interior_db": 0.2204,
+        "outer_8rb_db": -11.7414,
+        "center_12rb_db": -11.1785
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "per_mod12_db": [
+          -11.2676,
+          -11.3336,
+          -11.3692,
+          -11.4355,
+          -11.4294,
+          -11.4384,
+          -11.4175,
+          -11.4351,
+          -11.4353,
+          -11.3825,
+          -11.3076,
+          -11.281
+        ],
+        "interior_db": -11.4179,
+        "edge_db": -11.2972,
+        "edge_minus_interior_db": 0.1207,
+        "outer_8rb_db": -11.7306,
+        "center_12rb_db": -11.0387
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "per_mod12_db": [
+          -11.2996,
+          -11.4123,
+          -11.46,
+          -11.534,
+          -11.5329,
+          -11.5432,
+          -11.5362,
+          -11.522,
+          -11.5416,
+          -11.4497,
+          -11.389,
+          -11.2876
+        ],
+        "interior_db": -11.5149,
+        "edge_db": -11.3464,
+        "edge_minus_interior_db": 0.1685,
+        "outer_8rb_db": -11.7569,
+        "center_12rb_db": -11.1682
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "per_mod12_db": [
+          -11.4066,
+          -11.4722,
+          -11.5276,
+          -11.5714,
+          -11.5807,
+          -11.5855,
+          -11.5846,
+          -11.5717,
+          -11.5837,
+          -11.5247,
+          -11.467,
+          -11.4008
+        ],
+        "interior_db": -11.5663,
+        "edge_db": -11.4363,
+        "edge_minus_interior_db": 0.13,
+        "outer_8rb_db": -11.8693,
+        "center_12rb_db": -11.1897
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "per_mod12_db": [
+          -12.411,
+          -12.4395,
+          -12.4898,
+          -12.5268,
+          -12.5478,
+          -12.5238,
+          -12.5326,
+          -12.5259,
+          -12.5562,
+          -12.48,
+          -12.4453,
+          -12.399
+        ],
+        "interior_db": -12.523,
+        "edge_db": -12.4235,
+        "edge_minus_interior_db": 0.0994,
+        "outer_8rb_db": -12.7375,
+        "center_12rb_db": -12.2464
+      },
+      "Per-Frame Oracle [Bound]": {
+        "per_mod12_db": [
+          -21.6066,
+          -21.5885,
+          -21.623,
+          -21.6778,
+          -21.6079,
+          -21.5893,
+          -21.6232,
+          -21.6784,
+          -21.6089,
+          -21.5897,
+          -21.6226,
+          -21.6775
+        ],
+        "interior_db": -21.6247,
+        "edge_db": -21.6238,
+        "edge_minus_interior_db": 0.0009,
+        "outer_8rb_db": -21.6889,
+        "center_12rb_db": -21.5584
+      }
+    },
+    "tdl_b_usrp_n78_step1_snr20.0": {
+      "In-Domain 2D-LMMSE": {
+        "per_mod12_db": [
+          -27.6445,
+          -27.9254,
+          -28.1373,
+          -28.2656,
+          -28.2859,
+          -28.3229,
+          -28.3218,
+          -28.2735,
+          -28.2814,
+          -28.1359,
+          -27.9173,
+          -27.61
+        ],
+        "interior_db": -28.2527,
+        "edge_db": -27.7708,
+        "edge_minus_interior_db": 0.4818,
+        "outer_8rb_db": -28.3887,
+        "center_12rb_db": -27.7928
+      },
+      "Direct-12x1 (Baseline)": {
+        "per_mod12_db": [
+          -27.1456,
+          -27.3946,
+          -27.7458,
+          -28.0626,
+          -28.1223,
+          -28.1403,
+          -28.153,
+          -28.1437,
+          -28.1096,
+          -27.8482,
+          -27.5386,
+          -27.2857
+        ],
+        "interior_db": -28.0387,
+        "edge_db": -27.3378,
+        "edge_minus_interior_db": 0.7009,
+        "outer_8rb_db": -27.973,
+        "center_12rb_db": -27.6122
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "per_mod12_db": [
+          -27.1925,
+          -27.483,
+          -27.8589,
+          -28.1553,
+          -28.2123,
+          -28.2186,
+          -28.2152,
+          -28.2122,
+          -28.1551,
+          -27.8757,
+          -27.526,
+          -27.2349
+        ],
+        "interior_db": -28.111,
+        "edge_db": -27.3556,
+        "edge_minus_interior_db": 0.7554,
+        "outer_8rb_db": -28.0268,
+        "center_12rb_db": -27.6626
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "per_mod12_db": [
+          -27.0245,
+          -27.3365,
+          -27.6334,
+          -27.9012,
+          -27.9303,
+          -27.9253,
+          -27.9086,
+          -27.9079,
+          -27.8407,
+          -27.5565,
+          -27.2484,
+          -26.9798
+        ],
+        "interior_db": -27.8238,
+        "edge_db": -27.1437,
+        "edge_minus_interior_db": 0.68,
+        "outer_8rb_db": -27.8629,
+        "center_12rb_db": -27.3143
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "per_mod12_db": [
+          -26.8834,
+          -27.2804,
+          -27.5598,
+          -27.8199,
+          -27.8606,
+          -27.8685,
+          -27.8822,
+          -27.8685,
+          -27.8294,
+          -27.5918,
+          -27.3437,
+          -26.9395
+        ],
+        "interior_db": -27.7838,
+        "edge_db": -27.1056,
+        "edge_minus_interior_db": 0.6781,
+        "outer_8rb_db": -27.7377,
+        "center_12rb_db": -27.355
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "per_mod12_db": [
+          -26.7952,
+          -27.3023,
+          -27.6196,
+          -27.8364,
+          -27.8789,
+          -27.9136,
+          -27.9018,
+          -27.8749,
+          -27.8224,
+          -27.6047,
+          -27.3002,
+          -26.814
+        ],
+        "interior_db": -27.8053,
+        "edge_db": -27.0441,
+        "edge_minus_interior_db": 0.7612,
+        "outer_8rb_db": -27.7089,
+        "center_12rb_db": -27.3644
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "per_mod12_db": [
+          -27.3978,
+          -27.6449,
+          -27.8664,
+          -28.0894,
+          -28.1062,
+          -28.1306,
+          -28.1561,
+          -28.1538,
+          -28.1535,
+          -27.9273,
+          -27.7195,
+          -27.4941
+        ],
+        "interior_db": -28.072,
+        "edge_db": -27.5613,
+        "edge_minus_interior_db": 0.5107,
+        "outer_8rb_db": -28.0668,
+        "center_12rb_db": -27.7236
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "per_mod12_db": [
+          -28.0819,
+          -28.4769,
+          -28.7103,
+          -28.9584,
+          -29.0105,
+          -28.9943,
+          -28.9871,
+          -28.9854,
+          -28.9861,
+          -28.7172,
+          -28.4645,
+          -28.0636
+        ],
+        "interior_db": -28.9175,
+        "edge_db": -28.2658,
+        "edge_minus_interior_db": 0.6517,
+        "outer_8rb_db": -28.8738,
+        "center_12rb_db": -28.5056
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "per_mod12_db": [
+          -27.7039,
+          -27.9839,
+          -28.1959,
+          -28.3318,
+          -28.3341,
+          -28.3764,
+          -28.38,
+          -28.3397,
+          -28.3289,
+          -28.1934,
+          -27.9812,
+          -27.685
+        ],
+        "interior_db": -28.3096,
+        "edge_db": -27.8351,
+        "edge_minus_interior_db": 0.4745,
+        "outer_8rb_db": -28.4468,
+        "center_12rb_db": -27.8536
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "per_mod12_db": [
+          -29.7331,
+          -29.9761,
+          -30.1764,
+          -30.3068,
+          -30.3205,
+          -30.3578,
+          -30.3676,
+          -30.3094,
+          -30.3136,
+          -30.165,
+          -29.9741,
+          -29.7104
+        ],
+        "interior_db": -30.2892,
+        "edge_db": -29.8457,
+        "edge_minus_interior_db": 0.4435,
+        "outer_8rb_db": -30.2797,
+        "center_12rb_db": -29.9923
+      },
+      "Per-Frame Oracle [Bound]": {
+        "per_mod12_db": [
+          -41.6662,
+          -41.5982,
+          -41.6645,
+          -41.5754,
+          -41.6675,
+          -41.5975,
+          -41.6645,
+          -41.5747,
+          -41.6673,
+          -41.5952,
+          -41.6641,
+          -41.5726
+        ],
+        "interior_db": -41.6258,
+        "edge_db": -41.6252,
+        "edge_minus_interior_db": 0.0006,
+        "outer_8rb_db": -41.7037,
+        "center_12rb_db": -41.546
+      }
+    },
+    "tdl_d_usrp_n78_step1_snr0.0": {
+      "In-Domain 2D-LMMSE": {
+        "per_mod12_db": [
+          -13.0934,
+          -13.1493,
+          -13.1865,
+          -13.2136,
+          -13.2017,
+          -13.2223,
+          -13.2198,
+          -13.2204,
+          -13.2037,
+          -13.1853,
+          -13.1444,
+          -13.115
+        ],
+        "interior_db": -13.2066,
+        "edge_db": -13.1253,
+        "edge_minus_interior_db": 0.0813,
+        "outer_8rb_db": -13.2414,
+        "center_12rb_db": -13.117
+      },
+      "Direct-12x1 (Baseline)": {
+        "per_mod12_db": [
+          -15.0641,
+          -15.1495,
+          -15.1934,
+          -15.2403,
+          -15.2253,
+          -15.2449,
+          -15.2442,
+          -15.2546,
+          -15.2085,
+          -15.1751,
+          -15.1234,
+          -15.0786
+        ],
+        "interior_db": -15.2232,
+        "edge_db": -15.1035,
+        "edge_minus_interior_db": 0.1197,
+        "outer_8rb_db": -14.9935,
+        "center_12rb_db": -15.3848
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "per_mod12_db": [
+          -14.7667,
+          -14.8796,
+          -14.9218,
+          -14.9916,
+          -14.9777,
+          -14.9904,
+          -14.9779,
+          -15.009,
+          -14.9545,
+          -14.9214,
+          -14.857,
+          -14.7939
+        ],
+        "interior_db": -14.968,
+        "edge_db": -14.8237,
+        "edge_minus_interior_db": 0.1443,
+        "outer_8rb_db": -14.6996,
+        "center_12rb_db": -15.1552
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "per_mod12_db": [
+          -14.7377,
+          -14.8405,
+          -14.8842,
+          -14.9554,
+          -14.9389,
+          -14.9535,
+          -14.9446,
+          -14.9656,
+          -14.9166,
+          -14.8933,
+          -14.8238,
+          -14.7563
+        ],
+        "interior_db": -14.9315,
+        "edge_db": -14.789,
+        "edge_minus_interior_db": 0.1424,
+        "outer_8rb_db": -14.6752,
+        "center_12rb_db": -15.1064
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "per_mod12_db": [
+          -14.145,
+          -14.3708,
+          -14.376,
+          -14.5296,
+          -14.4676,
+          -14.5197,
+          -14.5109,
+          -14.5023,
+          -14.5014,
+          -14.3927,
+          -14.3492,
+          -14.2059
+        ],
+        "interior_db": -14.4748,
+        "edge_db": -14.266,
+        "edge_minus_interior_db": 0.2088,
+        "outer_8rb_db": -14.2134,
+        "center_12rb_db": -14.6072
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "per_mod12_db": [
+          -13.9615,
+          -14.1901,
+          -14.2016,
+          -14.3449,
+          -14.2942,
+          -14.3381,
+          -14.3256,
+          -14.3476,
+          -14.3182,
+          -14.2326,
+          -14.2033,
+          -14.0052
+        ],
+        "interior_db": -14.3002,
+        "edge_db": -14.0879,
+        "edge_minus_interior_db": 0.2122,
+        "outer_8rb_db": -14.0362,
+        "center_12rb_db": -14.433
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "per_mod12_db": [
+          -13.2495,
+          -13.2778,
+          -13.3022,
+          -13.3335,
+          -13.3308,
+          -13.333,
+          -13.3272,
+          -13.3355,
+          -13.3292,
+          -13.3042,
+          -13.269,
+          -13.2528
+        ],
+        "interior_db": -13.3245,
+        "edge_db": -13.2622,
+        "edge_minus_interior_db": 0.0623,
+        "outer_8rb_db": -13.3531,
+        "center_12rb_db": -13.2537
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "per_mod12_db": [
+          -13.9737,
+          -14.1435,
+          -14.1325,
+          -14.2753,
+          -14.2443,
+          -14.2566,
+          -14.231,
+          -14.2394,
+          -14.2524,
+          -14.1466,
+          -14.1029,
+          -13.9897
+        ],
+        "interior_db": -14.2222,
+        "edge_db": -14.0513,
+        "edge_minus_interior_db": 0.1709,
+        "outer_8rb_db": -14.017,
+        "center_12rb_db": -14.32
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "per_mod12_db": [
+          -13.1077,
+          -13.1625,
+          -13.2007,
+          -13.2281,
+          -13.2152,
+          -13.2347,
+          -13.2329,
+          -13.2348,
+          -13.2169,
+          -13.1972,
+          -13.1568,
+          -13.1295
+        ],
+        "interior_db": -13.22,
+        "edge_db": -13.1389,
+        "edge_minus_interior_db": 0.0811,
+        "outer_8rb_db": -13.2532,
+        "center_12rb_db": -13.1322
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "per_mod12_db": [
+          -15.9539,
+          -15.9641,
+          -15.9475,
+          -15.9917,
+          -15.9778,
+          -15.9805,
+          -15.954,
+          -15.9964,
+          -15.9793,
+          -15.9746,
+          -15.9383,
+          -15.979
+        ],
+        "interior_db": -15.9753,
+        "edge_db": -15.9588,
+        "edge_minus_interior_db": 0.0165,
+        "outer_8rb_db": -15.9306,
+        "center_12rb_db": -16.01
+      },
+      "Per-Frame Oracle [Bound]": {
+        "per_mod12_db": [
+          -21.6627,
+          -21.6165,
+          -21.5686,
+          -21.6172,
+          -21.6617,
+          -21.6163,
+          -21.5687,
+          -21.6168,
+          -21.6611,
+          -21.6162,
+          -21.5689,
+          -21.6166
+        ],
+        "interior_db": -21.6159,
+        "edge_db": -21.6162,
+        "edge_minus_interior_db": -0.0003,
+        "outer_8rb_db": -21.6402,
+        "center_12rb_db": -21.5915
+      }
+    },
+    "tdl_d_usrp_n78_step1_snr20.0": {
+      "In-Domain 2D-LMMSE": {
+        "per_mod12_db": [
+          -28.4508,
+          -28.615,
+          -28.7477,
+          -28.8479,
+          -28.8673,
+          -28.8905,
+          -28.8814,
+          -28.8555,
+          -28.865,
+          -28.7579,
+          -28.6139,
+          -28.4515
+        ],
+        "interior_db": -28.839,
+        "edge_db": -28.5315,
+        "edge_minus_interior_db": 0.3075,
+        "outer_8rb_db": -28.9557,
+        "center_12rb_db": -28.5194
+      },
+      "Direct-12x1 (Baseline)": {
+        "per_mod12_db": [
+          -27.7381,
+          -27.9526,
+          -28.2583,
+          -28.5336,
+          -28.6199,
+          -28.6494,
+          -28.6636,
+          -28.6469,
+          -28.6114,
+          -28.3445,
+          -28.0708,
+          -27.8811
+        ],
+        "interior_db": -28.5389,
+        "edge_db": -27.9082,
+        "edge_minus_interior_db": 0.6308,
+        "outer_8rb_db": -28.3992,
+        "center_12rb_db": -28.2375
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "per_mod12_db": [
+          -27.4816,
+          -27.6439,
+          -27.9088,
+          -28.1999,
+          -28.2691,
+          -28.223,
+          -28.2164,
+          -28.268,
+          -28.2148,
+          -27.9077,
+          -27.6273,
+          -27.4881
+        ],
+        "interior_db": -28.1492,
+        "edge_db": -27.5591,
+        "edge_minus_interior_db": 0.5901,
+        "outer_8rb_db": -28.2173,
+        "center_12rb_db": -27.6813
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "per_mod12_db": [
+          -27.7004,
+          -27.886,
+          -28.1029,
+          -28.3716,
+          -28.4303,
+          -28.3962,
+          -28.3961,
+          -28.4325,
+          -28.4063,
+          -28.1458,
+          -27.9258,
+          -27.7771
+        ],
+        "interior_db": -28.3339,
+        "edge_db": -27.8208,
+        "edge_minus_interior_db": 0.5131,
+        "outer_8rb_db": -28.4046,
+        "center_12rb_db": -27.9168
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "per_mod12_db": [
+          -27.7871,
+          -28.111,
+          -28.2393,
+          -28.4362,
+          -28.4758,
+          -28.4578,
+          -28.4274,
+          -28.4371,
+          -28.4313,
+          -28.2446,
+          -28.0823,
+          -27.759
+        ],
+        "interior_db": -28.3931,
+        "edge_db": -27.9308,
+        "edge_minus_interior_db": 0.4623,
+        "outer_8rb_db": -28.3526,
+        "center_12rb_db": -28.1155
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "per_mod12_db": [
+          -27.7713,
+          -28.1696,
+          -28.3703,
+          -28.5263,
+          -28.5654,
+          -28.5817,
+          -28.5738,
+          -28.5592,
+          -28.5195,
+          -28.3452,
+          -28.1291,
+          -27.7132
+        ],
+        "interior_db": -28.5045,
+        "edge_db": -27.9397,
+        "edge_minus_interior_db": 0.5649,
+        "outer_8rb_db": -28.4413,
+        "center_12rb_db": -28.1763
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "per_mod12_db": [
+          -28.0588,
+          -28.1529,
+          -28.2044,
+          -28.2789,
+          -28.2896,
+          -28.3186,
+          -28.3,
+          -28.3496,
+          -28.3032,
+          -28.2612,
+          -28.1559,
+          -28.1375
+        ],
+        "interior_db": -28.2881,
+        "edge_db": -28.1258,
+        "edge_minus_interior_db": 0.1623,
+        "outer_8rb_db": -28.5263,
+        "center_12rb_db": -27.954
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "per_mod12_db": [
+          -28.9711,
+          -29.2929,
+          -29.386,
+          -29.5504,
+          -29.5864,
+          -29.5919,
+          -29.5883,
+          -29.5958,
+          -29.582,
+          -29.4079,
+          -29.2867,
+          -29.026
+        ],
+        "interior_db": -29.5356,
+        "edge_db": -29.1407,
+        "edge_minus_interior_db": 0.3949,
+        "outer_8rb_db": -29.5364,
+        "center_12rb_db": -29.2652
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "per_mod12_db": [
+          -28.4973,
+          -28.6621,
+          -28.7951,
+          -28.8957,
+          -28.9092,
+          -28.9351,
+          -28.9282,
+          -28.9046,
+          -28.9069,
+          -28.8049,
+          -28.6641,
+          -28.5056
+        ],
+        "interior_db": -28.8848,
+        "edge_db": -28.581,
+        "edge_minus_interior_db": 0.3038,
+        "outer_8rb_db": -29.002,
+        "center_12rb_db": -28.5673
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "per_mod12_db": [
+          -30.3781,
+          -30.4631,
+          -30.5121,
+          -30.567,
+          -30.5651,
+          -30.5944,
+          -30.5793,
+          -30.5762,
+          -30.5652,
+          -30.5378,
+          -30.4586,
+          -30.4008
+        ],
+        "interior_db": -30.5621,
+        "edge_db": -30.4248,
+        "edge_minus_interior_db": 0.1373,
+        "outer_8rb_db": -30.7581,
+        "center_12rb_db": -30.2823
+      },
+      "Per-Frame Oracle [Bound]": {
+        "per_mod12_db": [
+          -41.6003,
+          -41.6515,
+          -41.5566,
+          -41.6073,
+          -41.601,
+          -41.6516,
+          -41.5567,
+          -41.6072,
+          -41.6017,
+          -41.6517,
+          -41.5569,
+          -41.607
+        ],
+        "interior_db": -41.604,
+        "edge_db": -41.6037,
+        "edge_minus_interior_db": 0.0003,
+        "outer_8rb_db": -41.6305,
+        "center_12rb_db": -41.577
+      }
+    }
+  },
+  "exp1_cfo_decomposition": {
+    "tdl_b_usrp_n78_step1_snr0.0": {
+      "In-Domain 2D-LMMSE": {
+        "low_cfo_db": -11.5813,
+        "high_cfo_db": -11.3991,
+        "high_minus_low_db": 0.1822
+      },
+      "Direct-12x1 (Baseline)": {
+        "low_cfo_db": -12.1241,
+        "high_cfo_db": -11.936,
+        "high_minus_low_db": 0.1881
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "low_cfo_db": -11.6785,
+        "high_cfo_db": -11.5051,
+        "high_minus_low_db": 0.1734
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "low_cfo_db": -11.7119,
+        "high_cfo_db": -11.5366,
+        "high_minus_low_db": 0.1753
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "low_cfo_db": -11.6553,
+        "high_cfo_db": -11.4715,
+        "high_minus_low_db": 0.1838
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "low_cfo_db": -11.5539,
+        "high_cfo_db": -11.3711,
+        "high_minus_low_db": 0.1828
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "low_cfo_db": -11.397,
+        "high_cfo_db": -11.3637,
+        "high_minus_low_db": 0.0333
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "low_cfo_db": -11.4846,
+        "high_cfo_db": -11.433,
+        "high_minus_low_db": 0.0517
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "low_cfo_db": -11.6204,
+        "high_cfo_db": -11.4415,
+        "high_minus_low_db": 0.1788
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "low_cfo_db": -12.5058,
+        "high_cfo_db": -12.4811,
+        "high_minus_low_db": 0.0247
+      },
+      "Per-Frame Oracle [Bound]": {
+        "low_cfo_db": -21.5923,
+        "high_cfo_db": -21.519,
+        "high_minus_low_db": 0.0733
+      }
+    },
+    "tdl_b_usrp_n78_step1_snr20.0": {
+      "In-Domain 2D-LMMSE": {
+        "low_cfo_db": -28.4083,
+        "high_cfo_db": -27.7035,
+        "high_minus_low_db": 0.7048
+      },
+      "Direct-12x1 (Baseline)": {
+        "low_cfo_db": -28.1388,
+        "high_cfo_db": -27.3686,
+        "high_minus_low_db": 0.7702
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "low_cfo_db": -28.0435,
+        "high_cfo_db": -27.5863,
+        "high_minus_low_db": 0.4572
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "low_cfo_db": -27.8757,
+        "high_cfo_db": -27.2222,
+        "high_minus_low_db": 0.6535
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "low_cfo_db": -27.867,
+        "high_cfo_db": -27.163,
+        "high_minus_low_db": 0.7041
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "low_cfo_db": -27.8607,
+        "high_cfo_db": -27.1564,
+        "high_minus_low_db": 0.7042
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "low_cfo_db": -27.9078,
+        "high_cfo_db": -27.8603,
+        "high_minus_low_db": 0.0475
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "low_cfo_db": -28.7038,
+        "high_cfo_db": -28.6806,
+        "high_minus_low_db": 0.0233
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "low_cfo_db": -28.4791,
+        "high_cfo_db": -27.7464,
+        "high_minus_low_db": 0.7328
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "low_cfo_db": -30.1408,
+        "high_cfo_db": -30.1257,
+        "high_minus_low_db": 0.015
+      },
+      "Per-Frame Oracle [Bound]": {
+        "low_cfo_db": -41.617,
+        "high_cfo_db": -41.6882,
+        "high_minus_low_db": -0.0712
+      }
+    },
+    "tdl_d_usrp_n78_step1_snr0.0": {
+      "In-Domain 2D-LMMSE": {
+        "low_cfo_db": -13.2849,
+        "high_cfo_db": -13.0877,
+        "high_minus_low_db": 0.1973
+      },
+      "Direct-12x1 (Baseline)": {
+        "low_cfo_db": -15.3343,
+        "high_cfo_db": -15.0027,
+        "high_minus_low_db": 0.3315
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "low_cfo_db": -15.0577,
+        "high_cfo_db": -14.7549,
+        "high_minus_low_db": 0.3028
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "low_cfo_db": -15.0313,
+        "high_cfo_db": -14.7052,
+        "high_minus_low_db": 0.3261
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "low_cfo_db": -14.5322,
+        "high_cfo_db": -14.2538,
+        "high_minus_low_db": 0.2785
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "low_cfo_db": -14.349,
+        "high_cfo_db": -14.0981,
+        "high_minus_low_db": 0.2509
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "low_cfo_db": -13.2898,
+        "high_cfo_db": -13.2827,
+        "high_minus_low_db": 0.0071
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "low_cfo_db": -14.1549,
+        "high_cfo_db": -14.1439,
+        "high_minus_low_db": 0.0109
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "low_cfo_db": -13.3007,
+        "high_cfo_db": -13.1006,
+        "high_minus_low_db": 0.2001
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "low_cfo_db": -15.9803,
+        "high_cfo_db": -15.9516,
+        "high_minus_low_db": 0.0287
+      },
+      "Per-Frame Oracle [Bound]": {
+        "low_cfo_db": -21.6315,
+        "high_cfo_db": -21.6708,
+        "high_minus_low_db": -0.0393
+      }
+    },
+    "tdl_d_usrp_n78_step1_snr20.0": {
+      "In-Domain 2D-LMMSE": {
+        "low_cfo_db": -28.7996,
+        "high_cfo_db": -28.6781,
+        "high_minus_low_db": 0.1216
+      },
+      "Direct-12x1 (Baseline)": {
+        "low_cfo_db": -28.3766,
+        "high_cfo_db": -28.2584,
+        "high_minus_low_db": 0.1183
+      },
+      "Direct-12x3 (No Mask/Pos)": {
+        "low_cfo_db": -27.995,
+        "high_cfo_db": -27.892,
+        "high_minus_low_db": 0.1031
+      },
+      "Direct-12x3 + Mask/Pos": {
+        "low_cfo_db": -28.21,
+        "high_cfo_db": -28.1058,
+        "high_minus_low_db": 0.1042
+      },
+      "Complex-12x3-Lite + DWConv": {
+        "low_cfo_db": -28.2957,
+        "high_cfo_db": -28.1773,
+        "high_minus_low_db": 0.1184
+      },
+      "Complex-12x3-Lite + Overlap": {
+        "low_cfo_db": -28.3746,
+        "high_cfo_db": -28.2538,
+        "high_minus_low_db": 0.1208
+      },
+      "Coarse Derot + AMMSE (W_eff)": {
+        "low_cfo_db": -28.214,
+        "high_cfo_db": -28.2711,
+        "high_minus_low_db": -0.057
+      },
+      "Coarse Derot + Complex-12x3-Lite": {
+        "low_cfo_db": -29.3993,
+        "high_cfo_db": -29.4038,
+        "high_minus_low_db": -0.0045
+      },
+      "Test-Oracle 2D-LMMSE [Bound]": {
+        "low_cfo_db": -28.8613,
+        "high_cfo_db": -28.7121,
+        "high_minus_low_db": 0.1491
+      },
+      "STO/CFO-Cond Oracle [Bound]": {
+        "low_cfo_db": -30.5119,
+        "high_cfo_db": -30.5262,
+        "high_minus_low_db": -0.0142
+      },
+      "Per-Frame Oracle [Bound]": {
+        "low_cfo_db": -41.4852,
+        "high_cfo_db": -41.9276,
+        "high_minus_low_db": -0.4425
+      }
+    }
+  },
+  "ood_stress_0db": [
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "In-Domain 2D-LMMSE",
+      "id_nmse_db": -11.4729,
+      "ood_nmse_db": -7.9567,
+      "degradation_db": 3.5162
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Coarse Derot + 2D-LMMSE",
+      "id_nmse_db": -11.4628,
+      "ood_nmse_db": -11.4849,
+      "degradation_db": -0.022
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Direct-12x1 (Baseline)",
+      "id_nmse_db": -12.0242,
+      "ood_nmse_db": -9.5353,
+      "degradation_db": 2.4889
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Direct-12x3 + Mask/Pos",
+      "id_nmse_db": -11.6086,
+      "ood_nmse_db": -8.5607,
+      "degradation_db": 3.0479
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Complex-12x3-Lite + DWConv",
+      "id_nmse_db": -11.5499,
+      "ood_nmse_db": -8.7164,
+      "degradation_db": 2.8336
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "id_nmse_db": -11.3658,
+      "ood_nmse_db": -11.3813,
+      "degradation_db": -0.0155
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "id_nmse_db": -11.4475,
+      "ood_nmse_db": -11.4794,
+      "degradation_db": -0.0319
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "In-Domain 2D-LMMSE",
+      "id_nmse_db": -13.1749,
+      "ood_nmse_db": -6.0873,
+      "degradation_db": 7.0876
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Coarse Derot + 2D-LMMSE",
+      "id_nmse_db": -13.385,
+      "ood_nmse_db": -13.3333,
+      "degradation_db": 0.0517
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Direct-12x1 (Baseline)",
+      "id_nmse_db": -15.1808,
+      "ood_nmse_db": -6.5703,
+      "degradation_db": 8.6105
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Direct-12x3 + Mask/Pos",
+      "id_nmse_db": -14.8826,
+      "ood_nmse_db": -6.8566,
+      "degradation_db": 8.026
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Complex-12x3-Lite + DWConv",
+      "id_nmse_db": -14.4024,
+      "ood_nmse_db": -6.9343,
+      "degradation_db": 7.468
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Coarse Derot + AMMSE (W_eff)",
+      "id_nmse_db": -13.2996,
+      "ood_nmse_db": -13.2522,
+      "degradation_db": 0.0474
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Coarse Derot + Complex-12x3-Lite",
+      "id_nmse_db": -14.162,
+      "ood_nmse_db": -14.1384,
+      "degradation_db": 0.0236
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "id_nmse_db": -11.5131,
+      "ood_nmse_db": -10.4103,
+      "degradation_db": 1.1028
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "id_nmse_db": -12.4808,
+      "ood_nmse_db": -12.5167,
+      "degradation_db": -0.0359
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "method": "Per-Frame Oracle [Bound]",
+      "id_nmse_db": -21.6114,
+      "ood_nmse_db": -21.6456,
+      "degradation_db": -0.0342
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Test-Oracle 2D-LMMSE [Bound]",
+      "id_nmse_db": -13.1881,
+      "ood_nmse_db": -11.3745,
+      "degradation_db": 1.8136
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "STO/CFO-Cond Oracle [Bound]",
+      "id_nmse_db": -15.9669,
+      "ood_nmse_db": -15.9609,
+      "degradation_db": 0.006
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "method": "Per-Frame Oracle [Bound]",
+      "id_nmse_db": -21.6093,
+      "ood_nmse_db": -21.6118,
+      "degradation_db": -0.0025
+    }
+  ],
+  "elapsed_s": 1456.67
+}

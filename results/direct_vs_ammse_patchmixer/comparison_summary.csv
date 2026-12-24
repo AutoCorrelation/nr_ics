@@ -1,0 +1,37 @@
+scenario,snr_db,method,nmse_pbch_db,bler,best_epoch,train_time_s
+tdl_b_usrp_n78_step1,-8.0,PatchMixer-AMMSE (12x1),-5.6356,0.33975,499,16.1
+tdl_b_usrp_n78_step1,-8.0,Direct PatchMixer (12x1),-6.0901,0.29825,119,38.58
+tdl_b_usrp_n78_step1,-6.0,PatchMixer-AMMSE (12x1),-6.9438,0.01575,409,13.46
+tdl_b_usrp_n78_step1,-6.0,Direct PatchMixer (12x1),-7.5031,0.014,116,38.33
+tdl_b_usrp_n78_step1,-4.0,PatchMixer-AMMSE (12x1),-8.3153,0.0005,459,14.49
+tdl_b_usrp_n78_step1,-4.0,Direct PatchMixer (12x1),-8.9538,0.00075,119,39.08
+tdl_b_usrp_n78_step1,-2.0,PatchMixer-AMMSE (12x1),-9.8447,0.0,719,19.89
+tdl_b_usrp_n78_step1,-2.0,Direct PatchMixer (12x1),-10.4773,0.0,119,38.95
+tdl_b_usrp_n78_step1,0.0,PatchMixer-AMMSE (12x1),-11.3393,0.0,839,22.54
+tdl_b_usrp_n78_step1,0.0,Direct PatchMixer (12x1),-11.9284,0.0,119,39.62
+tdl_b_usrp_n78_step1,2.0,PatchMixer-AMMSE (12x1),-12.9445,0.0,949,22.45
+tdl_b_usrp_n78_step1,2.0,Direct PatchMixer (12x1),-13.4083,0.0,119,38.64
+tdl_b_usrp_n78_step1,5.0,PatchMixer-AMMSE (12x1),-15.3673,0.0,969,22.05
+tdl_b_usrp_n78_step1,5.0,Direct PatchMixer (12x1),-15.7085,0.0,118,38.53
+tdl_b_usrp_n78_step1,10.0,PatchMixer-AMMSE (12x1),-19.5137,,999,21.96
+tdl_b_usrp_n78_step1,10.0,Direct PatchMixer (12x1),-19.4949,,117,38.73
+tdl_b_usrp_n78_step1,20.0,PatchMixer-AMMSE (12x1),-27.0139,,959,21.93
+tdl_b_usrp_n78_step1,20.0,Direct PatchMixer (12x1),-27.7326,,114,38.72
+tdl_d_usrp_n78_step1,-8.0,PatchMixer-AMMSE (12x1),-7.0892,0.13125,509,15.85
+tdl_d_usrp_n78_step1,-8.0,Direct PatchMixer (12x1),-10.0289,0.0615,119,38.91
+tdl_d_usrp_n78_step1,-6.0,PatchMixer-AMMSE (12x1),-8.5198,0.0005,389,12.94
+tdl_d_usrp_n78_step1,-6.0,Direct PatchMixer (12x1),-11.4696,0.001,115,38.58
+tdl_d_usrp_n78_step1,-4.0,PatchMixer-AMMSE (12x1),-9.9948,0.0,439,14.18
+tdl_d_usrp_n78_step1,-4.0,Direct PatchMixer (12x1),-12.7421,0.0,119,38.65
+tdl_d_usrp_n78_step1,-2.0,PatchMixer-AMMSE (12x1),-11.5646,0.0,489,15.11
+tdl_d_usrp_n78_step1,-2.0,Direct PatchMixer (12x1),-13.9555,0.0,117,38.39
+tdl_d_usrp_n78_step1,0.0,PatchMixer-AMMSE (12x1),-13.0394,0.0,979,21.97
+tdl_d_usrp_n78_step1,0.0,Direct PatchMixer (12x1),-15.1205,0.0,119,38.58
+tdl_d_usrp_n78_step1,2.0,PatchMixer-AMMSE (12x1),-14.5495,0.0,849,22.02
+tdl_d_usrp_n78_step1,2.0,Direct PatchMixer (12x1),-16.2367,0.0,118,38.68
+tdl_d_usrp_n78_step1,5.0,PatchMixer-AMMSE (12x1),-16.7252,0.0,909,22.02
+tdl_d_usrp_n78_step1,5.0,Direct PatchMixer (12x1),-17.8802,0.0,119,38.32
+tdl_d_usrp_n78_step1,10.0,PatchMixer-AMMSE (12x1),-20.422,,989,21.86
+tdl_d_usrp_n78_step1,10.0,Direct PatchMixer (12x1),-21.1213,,118,38.52
+tdl_d_usrp_n78_step1,20.0,PatchMixer-AMMSE (12x1),-27.3899,,979,21.98
+tdl_d_usrp_n78_step1,20.0,Direct PatchMixer (12x1),-28.2824,,117,38.64
