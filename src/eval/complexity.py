@@ -96,3 +96,39 @@ def benchmark_cuda_latency_ms(
         torch.cuda.synchronize()
     t1 = time.perf_counter()
     return float(((t1 - t0) / max(iters, 1)) * 1000.0)
+
+
+def benchmark_cpu_latency_us(
+    fn: Callable[[], object],
+    warmup: int = 20,
+    iters: int = 100,
+    num_threads: int = 1,
+    slot_duration_us: float = 500.0,
+) -> dict[str, float]:
+    """Measure single-threaded CPU execution latency in microseconds vs slot budget."""
+    prev_threads = torch.get_num_threads()
+    torch.set_num_threads(max(1, int(num_threads)))
+    try:
+        for _ in range(max(0, int(warmup))):
+            fn()
+        samples_us: list[float] = []
+        n_iters = max(1, int(iters))
+        for _ in range(n_iters):
+            t0 = time.perf_counter()
+            fn()
+            t1 = time.perf_counter()
+            samples_us.append((t1 - t0) * 1e6)
+    finally:
+        torch.set_num_threads(prev_threads)
+
+    t_vals = torch.tensor(samples_us, dtype=torch.float64)
+    mean_us = float(t_vals.mean().item())
+    median_us = float(t_vals.median().item())
+    p95_us = float(torch.quantile(t_vals, 0.95).item())
+    slot_pct = (mean_us / max(float(slot_duration_us), 1e-9)) * 100.0
+    return {
+        "mean_us": mean_us,
+        "median_us": median_us,
+        "p95_us": p95_us,
+        "slot_budget_pct": float(slot_pct),
+    }

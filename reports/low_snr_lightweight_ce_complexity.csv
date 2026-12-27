@@ -1,0 +1,10 @@
+method,category,flops_per_ssb,flops_m,params,memory_mb,memory_per_v_mb,cpu_mean_us,cpu_median_us,cpu_p95_us,slot_budget_pct,notes
+LS + FIR (OAI filt8),classical,4608,0.0046,5184,0.0198,0.0049,15.62,15.4,16.15,3.12,Sparse Q14 real taps (nnz=1296/v) + QPSK derot
+LS + 2D Linear,classical,4320,0.0043,6000,0.0229,0.0057,15.46,15.2,16.73,3.09,1D comb-4 linear + SSS-hole sym1/3 average
+1D-LMMSE,classical,275040,0.275,276480,1.0547,0.2637,15.41,15.2,16.02,3.08,Per-symbol dense complex filter (4 PCI shifts stored)
+Sample 2D-LMMSE (on r_p),classical,828000,0.828,829440,3.1641,0.791,15.51,15.2,16.21,3.1,Train-fitted 720x144 complex filter (4 PCI shifts stored)
+Complex-12x3-Lite-Gated (Low-SNR -8..2 dB),neural_low_snr,2516176,2.5162,52572,0.2005,0.2005,2131.4,2113.5,2238.21,426.28,Includes LS-2D front-end (4320 FLOPs) + NN (2511856 FLOPs)
+Spectral-Delay-12x3 (Unified -8..20 dB),neural_saved,8620320,8.6203,235864,0.8997,0.8997,1559.71,1539.8,1672.67,311.94,Includes LS-2D front-end (4320 FLOPs) + NN (8616000 FLOPs)
+PhaseEquiv-Hybrid (Unified -8..20 dB),neural_saved,28653040,28.653,493910,1.8841,1.8841,3442.74,3411.0,3540.25,688.55,Includes LS-2D front-end (4320 FLOPs) + NN (28648720 FLOPs)
+Oracle LMMSE (Per-Frame Rank-1) [Lower Bound],reference,,,,,,,,,,Theoretical lower bound using true h(t) per frame (Eq. 44-45)
+Perfect CSI [Ref],reference,,,,,,,,,,Ideal channel knowledge reference

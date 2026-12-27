@@ -1,0 +1,58 @@
+{
+  "name": "low_snr_lightweight_ce_v1",
+  "description": "Low-SNR (-7 to +2 dB, primary -6 to -2 dB MIB waterfall) lightweight channel estimation simulation harness v1 (Residual STO ±4 samp, Residual CFO ±350 Hz).",
+  "seed": 42,
+  "device": "cuda:0",
+  "scenarios": [
+    "tdl_b_usrp_n78_step1",
+    "tdl_d_usrp_n78_step1"
+  ],
+  "data": {
+    "num_trajectories": 20000,
+    "train_trajectories": 12000,
+    "val_trajectories": 4000,
+    "test_trajectories": 4000,
+    "grid_mode": "pbch_symbols"
+  },
+  "snr_db_list": [-7.0, -6.0, -5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 2.0],
+  "primary_target_snr_db": [-6.0, -2.0],
+  "pbch": {
+    "l_max": 8,
+    "list_size": 8,
+    "decode_batch_size": 512,
+    "bler_target": 0.01,
+    "num_bursts_combine": 1,
+    "ce_error_var_mode": "nominal"
+  },
+  "realtime_budget": {
+    "slot_duration_us": 500.0,
+    "target_max_flops_m": 10.0,
+    "cpu_warmup_iters": 20,
+    "cpu_bench_iters": 100
+  },
+  "lite_model": {
+    "arch": "complex_12x3_lite_gated",
+    "d_model": 64,
+    "d_token_mix": 32,
+    "d_channel_mix": 128,
+    "num_layers": 2,
+    "use_sss_mask": true,
+    "use_rb_pos_emb": true,
+    "use_freq_dwconv": true,
+    "use_gated_phase_derot": true,
+    "act": "leaky_relu",
+    "negative_slope": 0.2,
+    "rms_scale_equivariant": true,
+    "train_snr_min_db": -8.0,
+    "train_snr_max_db": 2.0,
+    "epochs": 80,
+    "batch_size": 256,
+    "lr": 0.002,
+    "weight_decay": 0.0001,
+    "checkpoint_path": "models/low_snr_complex_12x3_lite_gated.pt"
+  },
+  "saved_checkpoints": {
+    "Spectral-Delay-12x3 (Unified -8..20 dB)": "models/oai_c_spectral_delay_12x3_lrelu02.pt",
+    "PhaseEquiv-Hybrid (Unified -8..20 dB)": "models/oai_c_phase_equiv_hybrid_lrelu02.pt"
+  }
+}

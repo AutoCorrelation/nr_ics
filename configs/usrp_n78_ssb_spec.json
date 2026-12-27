@@ -48,6 +48,15 @@
     "step2_full_initial_access": {
       "input": "Random time delay + Initial CFO=±3~4 kHz",
       "pass_criteria": "Post-PSS/SSS residual error converges within ±4 samples / ±350 Hz and MIB CRC Pass"
+    },
+    "low_snr_lightweight_ce_v1": {
+      "primary_target_snr_db_range": [-6.0, -2.0],
+      "evaluation_snr_db_grid": [-7.0, -6.0, -5.0, -4.0, -3.0, -2.0, -1.0, 0.0, 2.0],
+      "impairments": "Residual STO=±4 samples (@ N_fft=512), Residual CFO=±350 Hz (±4.2 deg/sym)",
+      "slot_budget_us": 500.0,
+      "v1_decode_mode": "single_burst_20ms",
+      "v2_planned": "80ms_4burst_soft_combining_and_ce_var_llr",
+      "pass_criteria": "Primary focus on -6..-2 dB MIB CRC/BLER waterfall & NMSE within 500 us slot budget (3GPP TS 38.101-4 80 ms -6 dB BLER <= 1% targeted in v2)"
     }
   }
 }
