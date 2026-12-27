@@ -63,7 +63,7 @@ def main() -> None:
     ax.add_patch(outer)
     header = patches.Rectangle((0.2, 6.45), 11.6, 0.55, facecolor="#BDD7EE", edgecolor="#5B84B1", linewidth=1.6, zorder=2)
     ax.add_patch(header)
-    ax.text(6.0, 6.72, "Proposed Method: PatchMixer A-MMSE (Offline Training → Fixed Linear Filter W)",
+    ax.text(6.0, 6.72, "Proposed Method: PatchMixer A-MMSE (Offline Training → Fixed Linear Filter W_eff)",
             ha="center", va="center", fontsize=13.5, fontweight="bold", color="#0D253F", zorder=3)
 
     # Dashed divider between Offline Training (top) and Online Inference (bottom)
@@ -108,26 +108,26 @@ def main() -> None:
              fc="#D9E8F7", ec="#1E4E79", lw=1.4, fontsize=9.2, bold=True, radius=0.12)
     ax.plot([8.8, 8.8], [3.56, 3.83], linestyle=":", color="#1E4E79", linewidth=1.4, zorder=3)
 
-    # 3. Center: Pre-learned Fixed Linear Filter Matrix W
+    # 3. Center: Pre-learned Fixed Linear Filter Matrix W_eff (720 x 144)
     draw_arrow(ax, 6.05, 3.82, 6.05, 3.48)
-    draw_matrix_grid(ax, 5.25, 1.95, 1.60, 1.48, rows=5, cols=5,
+    draw_matrix_grid(ax, 5.55, 1.95, 1.00, 1.48, rows=6, cols=3,
                      palette=["#D9E8F7", "#BDD7EE", "#9DC3E6", "#6C9BD2", "#A9DFBF"], zorder=4)
-    draw_box(ax, 1.30, 2.62, 3.35, 0.68,
-             "Pre-learned Fixed Filter W\n(Exported after Training, 720×720 Complex)",
+    draw_box(ax, 1.15, 2.62, 3.65, 0.68,
+             "Pre-learned Effective Filter W_eff\n(Exported after Training, 720×144 Complex)",
              fc="#D9E8F7", ec="#1E4E79", lw=1.4, fontsize=8.8, bold=True, radius=0.12)
-    ax.plot([4.69, 5.22], [2.96, 2.96], linestyle=":", color="#1E4E79", linewidth=1.4, zorder=3)
+    ax.plot([4.84, 5.52], [2.96, 2.96], linestyle=":", color="#1E4E79", linewidth=1.4, zorder=3)
 
-    # 4. Bottom-Left: Current Pilot Observation (LS-2D H_init from r_p)
+    # 4. Bottom-Left: Current Pilot Observation (De-rotated r_p, 144 x 1)
     draw_matrix_grid(ax, 2.95, 0.42, 0.45, 1.45, rows=6, cols=1,
                      palette=["#2E75B6", "#4F81BD", "#6C9BD2", "#1F4E79"], zorder=4)
-    ax.text(1.70, 1.15, "Current Pilot\nObservation\nH_init = LS-2D(r_p)",
+    ax.text(1.70, 1.15, "Current Pilot\nObservation\nr_p (144×1)",
             ha="center", va="center", fontsize=10, fontweight="bold", color="#0D253F", zorder=4)
 
     draw_arrow(ax, 3.48, 1.15, 4.92, 1.15)
     draw_arrow(ax, 6.05, 1.92, 6.05, 1.54)
 
     # 5. Bottom-Center: Apply Filter (Single Matrix-Vector Multiplication)
-    draw_box(ax, 4.98, 0.80, 2.15, 0.68, "Apply Filter\n(h_hat = W · h_init)",
+    draw_box(ax, 4.98, 0.80, 2.15, 0.68, "Apply Filter\n(h_hat = W_eff · r_p)",
              fc="#C6E0B4", ec="#2E7D32", lw=1.6, fontsize=10, bold=True, text_color="#1B5E20", radius=0.12)
     draw_box(ax, 4.45, 0.30, 3.20, 0.36, "Single Matrix·Vector Multiplication (No NN)",
              fc="#E2EFDA", ec="#2E7D32", lw=1.2, fontsize=8.8, bold=True, text_color="#1B5E20", radius=0.08)
@@ -146,9 +146,7 @@ def main() -> None:
     out1.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(out1, dpi=200, bbox_inches="tight")
 
-    out2 = Path(r"C:\Users\i2coinslab\.gemini\antigravity\brain\e21d99d1-8244-4694-be25-9f449706d96f\proposed_patchmixer_ammse_arch.png")
-    plt.savefig(out2, dpi=200, bbox_inches="tight")
-    print(f"[Done] Saved {out1} and {out2}")
+    print(f"[Done] Saved {out1}")
 
 
 if __name__ == "__main__":

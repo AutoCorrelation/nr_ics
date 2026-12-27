@@ -413,6 +413,10 @@ class OracleLMMSEEstimator:
         pilot_flat_indices: torch.Tensor,
         sigma2: float,
     ) -> torch.Tensor:
+        """Per-frame rank-1 Oracle LMMSE filter W*(t) = h(t) h_p(t)^H / (||h_p(t)||_2^2 + sigma2).
+
+        Implements IEEE TWC 2026 Eq. (44) using the Sherman-Morrison rank-1 inverse identity.
+        """
         p_idx = pilot_flat_indices.to(H_test_vec.device)
         H_128 = H_test_vec.to(torch.complex128)
         Hp_128 = H_128[:, p_idx]
@@ -423,6 +427,91 @@ class OracleLMMSEEstimator:
         denom = torch.sum(Hp_128.real ** 2 + Hp_128.imag ** 2, dim=-1, keepdim=True) + max(float(sigma2), 1e-12)
         alpha = num / denom
         return (alpha * H_128).to(torch.complex64)
+
+    @staticmethod
+    def estimate_per_frame_oracle_multi_pci(
+        H_test_vec: torch.Tensor,
+        r_p_test: torch.Tensor,
+        pci: torch.Tensor | int,
+        sigma2: float,
+        grid_mode: str = "pbch_symbols",
+    ) -> torch.Tensor:
+        """Per-frame rank-1 Oracle LMMSE supporting mixed PCI shifts v = PCI % 4."""
+        from src.standard.ssb import SSBGridSpec
+
+        dev = H_test_vec.device
+        if isinstance(pci, int):
+            spec = SSBGridSpec(pci=pci % 4, grid_mode=grid_mode, device=str(dev))
+            return OracleLMMSEEstimator.estimate_per_frame_oracle(
+                H_test_vec, r_p_test, spec.pilot_flat_indices, sigma2
+            )
+
+        pci_v = (pci.to(device=dev, dtype=torch.long).reshape(-1)) % 4
+        B = int(H_test_vec.shape[0])
+        if pci_v.shape[0] != B:
+            raise ValueError(f"pci length ({pci_v.shape[0]}) must match batch size B={B}.")
+
+        out = torch.empty_like(H_test_vec, dtype=torch.complex64, device=dev)
+        for v in range(4):
+            idx = torch.nonzero(pci_v == v, as_tuple=False).squeeze(-1)
+            if idx.numel() == 0:
+                continue
+            spec = SSBGridSpec(pci=v, grid_mode=grid_mode, device=str(dev))
+            out[idx] = OracleLMMSEEstimator.estimate_per_frame_oracle(
+                H_test_vec[idx], r_p_test[idx], spec.pilot_flat_indices, sigma2
+            )
+        return out
+
+    @staticmethod
+    def theoretical_per_frame_oracle_nmse_multi_pci(
+        H_test_vec: torch.Tensor,
+        pci: torch.Tensor | int,
+        sigma2: float,
+        grid_mode: str = "pbch_symbols",
+    ) -> dict[str, float]:
+        """Exact closed-form noise-averaged Per-Frame Rank-1 Oracle NMSE (IEEE TWC 2026 Eq. 45).
+
+        For each frame t:
+            J_t(W*(t)) = sigma2 * ||h(t)||_2^2 / (||h_p(t)||_2^2 + sigma2)
+        Returns full-grid and PBCH-432 theoretical NMSE (linear and dB).
+        """
+        from src.standard.pbch import extract_pbch_re_multi_pci
+        from src.standard.ssb import SSBGridSpec
+
+        dev = H_test_vec.device
+        H_128 = H_test_vec.to(torch.complex128)
+        B = int(H_128.shape[0])
+        reg = max(float(sigma2), 1e-12)
+
+        if isinstance(pci, int):
+            pci_t = torch.full((B,), int(pci), dtype=torch.long, device=dev)
+        else:
+            pci_t = pci.to(device=dev, dtype=torch.long).reshape(-1)
+        pci_v = pci_t % 4
+
+        hp_pow = torch.empty((B,), dtype=torch.float64, device=dev)
+        for v in range(4):
+            idx = torch.nonzero(pci_v == v, as_tuple=False).squeeze(-1)
+            if idx.numel() == 0:
+                continue
+            spec = SSBGridSpec(pci=v, grid_mode=grid_mode, device=str(dev))
+            Hp_v = H_128[idx][:, spec.pilot_flat_indices.to(dev)]
+            hp_pow[idx] = torch.sum(Hp_v.real ** 2 + Hp_v.imag ** 2, dim=-1)
+
+        scale = reg / (hp_pow + reg)
+        h_full_pow = torch.sum(H_128.real ** 2 + H_128.imag ** 2, dim=-1)
+        nmse_full = float((torch.sum(scale * h_full_pow) / torch.sum(h_full_pow)).item())
+
+        h_pbch = extract_pbch_re_multi_pci(H_test_vec.to(torch.complex64), pci=pci_t, grid_mode=grid_mode).to(torch.complex128)
+        h_pbch_pow = torch.sum(h_pbch.real ** 2 + h_pbch.imag ** 2, dim=-1)
+        nmse_pbch = float((torch.sum(scale * h_pbch_pow) / torch.sum(h_pbch_pow)).item())
+
+        return {
+            "nmse_full": nmse_full,
+            "nmse_full_db": 10.0 * math.log10(max(nmse_full, 1e-30)),
+            "nmse_pbch": nmse_pbch,
+            "nmse_pbch_db": 10.0 * math.log10(max(nmse_pbch, 1e-30)),
+        }
 
 
 class Empirical2DLMMSELowerBound:

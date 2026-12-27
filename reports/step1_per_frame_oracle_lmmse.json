@@ -1,0 +1,187 @@
+{
+  "formula": "W*(t) = h(t) h_p(t)^H / (||h_p(t)||_2^2 + sigma^2) [IEEE TWC 2026 Eq. 44]",
+  "theory_bound": "J_t(W*(t)) = sigma^2 ||h(t)||_2^2 / (||h_p(t)||_2^2 + sigma^2) [IEEE TWC 2026 Eq. 45]",
+  "rows": [
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -13.9027,
+      "nmse_full_db": -13.9025,
+      "theory_nmse_pbch_db": -13.7858,
+      "theory_nmse_full_db": -13.772,
+      "bler": 0.04325
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -15.6309,
+      "nmse_full_db": -15.6306,
+      "theory_nmse_pbch_db": -15.718,
+      "theory_nmse_full_db": -15.704,
+      "bler": 0.0005
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -17.5716,
+      "nmse_full_db": -17.5712,
+      "theory_nmse_pbch_db": -17.6747,
+      "theory_nmse_full_db": -17.6606,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -19.6894,
+      "nmse_full_db": -19.6893,
+      "theory_nmse_pbch_db": -19.6471,
+      "theory_nmse_full_db": -19.6329,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -21.6114,
+      "nmse_full_db": -21.6113,
+      "theory_nmse_pbch_db": -21.6297,
+      "theory_nmse_full_db": -21.6154,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -23.5519,
+      "nmse_full_db": -23.5515,
+      "theory_nmse_pbch_db": -23.6186,
+      "theory_nmse_full_db": -23.6043,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -26.6203,
+      "nmse_full_db": -26.6208,
+      "theory_nmse_pbch_db": -26.6091,
+      "theory_nmse_full_db": -26.5948,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -31.573,
+      "nmse_full_db": -31.574,
+      "theory_nmse_pbch_db": -31.6026,
+      "theory_nmse_full_db": -31.5883,
+      "bler": null
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -41.6092,
+      "nmse_full_db": -41.6098,
+      "theory_nmse_pbch_db": -41.5999,
+      "theory_nmse_full_db": -41.5856,
+      "bler": null
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -8.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -13.8623,
+      "nmse_full_db": -13.865,
+      "theory_nmse_pbch_db": -13.7814,
+      "theory_nmse_full_db": -13.7786,
+      "bler": 0.02275
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -15.6404,
+      "nmse_full_db": -15.6428,
+      "theory_nmse_pbch_db": -15.7137,
+      "theory_nmse_full_db": -15.7108,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -17.6198,
+      "nmse_full_db": -17.6232,
+      "theory_nmse_pbch_db": -17.6704,
+      "theory_nmse_full_db": -17.6675,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -19.6147,
+      "nmse_full_db": -19.6184,
+      "theory_nmse_pbch_db": -19.6429,
+      "theory_nmse_full_db": -19.64,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -21.6093,
+      "nmse_full_db": -21.6109,
+      "theory_nmse_pbch_db": -21.6254,
+      "theory_nmse_full_db": -21.6225,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -23.5228,
+      "nmse_full_db": -23.5271,
+      "theory_nmse_pbch_db": -23.6144,
+      "theory_nmse_full_db": -23.6114,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 5.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -26.6783,
+      "nmse_full_db": -26.6827,
+      "theory_nmse_pbch_db": -26.6049,
+      "theory_nmse_full_db": -26.602,
+      "bler": 0.0
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 10.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -31.6156,
+      "nmse_full_db": -31.6242,
+      "theory_nmse_pbch_db": -31.5984,
+      "theory_nmse_full_db": -31.5955,
+      "bler": null
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "Oracle LMMSE (Per-Frame Rank-1)",
+      "nmse_pbch_db": -41.598,
+      "nmse_full_db": -41.5986,
+      "theory_nmse_pbch_db": -41.5957,
+      "theory_nmse_full_db": -41.5928,
+      "bler": null
+    }
+  ],
+  "elapsed_s": 15.23
+}

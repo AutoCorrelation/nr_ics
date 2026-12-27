@@ -17,6 +17,7 @@ from src.baselines.estimators import (
     MultiShiftEstimatorWrapper,
     NominalMismatchedLMMSE2DEstimator,
     OAIFilt8FIREstimator,
+    OracleLMMSEEstimator,
     PluginLMMSE1DEstimator,
 )
 from src.eval.runner import (
@@ -370,6 +371,15 @@ def evaluate_step1_nmse_and_bler(
 
             preds["Empirical 2D-LMMSE [Ref]"] = test_oracle_2d_rp.estimate(
                 r_p_test, sigma2=sigma2, pci=pci_test_dev
+            )
+            preds["Oracle LMMSE (Per-Frame Rank-1) [Ref]"] = (
+                OracleLMMSEEstimator.estimate_per_frame_oracle_multi_pci(
+                    h_test_vec,
+                    r_p_test,
+                    pci=pci_test_dev,
+                    sigma2=sigma2,
+                    grid_mode=grid_mode,
+                )
             )
             preds["Perfect CSI [Ref]"] = h_test_vec
 

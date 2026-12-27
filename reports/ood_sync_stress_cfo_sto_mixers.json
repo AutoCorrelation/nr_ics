@@ -1,0 +1,72 @@
+{
+  "seed": 42,
+  "id_impairments": "\u00b14 samples STO / \u00b1350 Hz (\u00b14.2 deg/sym) CFO",
+  "ood_impairments": "\u00b18 samples STO / \u00b1700 Hz (\u00b18.4 deg/sym) CFO",
+  "ood_gen_seed": 8930,
+  "results": [
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "spectral_delay_12x3_lrelu02",
+      "id_nmse_db": -11.8659,
+      "ood_nmse_db": -9.1971,
+      "degradation_db": 2.6688
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "phase_equiv_hybrid_lrelu02",
+      "id_nmse_db": -12.165,
+      "ood_nmse_db": -11.995,
+      "degradation_db": 0.17
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "spectral_delay_12x3_lrelu02",
+      "id_nmse_db": -28.9674,
+      "ood_nmse_db": -16.6472,
+      "degradation_db": 12.3201
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "phase_equiv_hybrid_lrelu02",
+      "id_nmse_db": -29.4488,
+      "ood_nmse_db": -28.7449,
+      "degradation_db": 0.7039
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "spectral_delay_12x3_lrelu02",
+      "id_nmse_db": -14.3097,
+      "ood_nmse_db": -8.3376,
+      "degradation_db": 5.9722
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "phase_equiv_hybrid_lrelu02",
+      "id_nmse_db": -14.8684,
+      "ood_nmse_db": -14.4279,
+      "degradation_db": 0.4405
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "spectral_delay_12x3_lrelu02",
+      "id_nmse_db": -29.2535,
+      "ood_nmse_db": -12.6958,
+      "degradation_db": 16.5578
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 20.0,
+      "method": "phase_equiv_hybrid_lrelu02",
+      "id_nmse_db": -30.3129,
+      "ood_nmse_db": -29.9671,
+      "degradation_db": 0.3459
+    }
+  ]
+}

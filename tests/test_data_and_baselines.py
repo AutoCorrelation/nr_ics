@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 import torch
 
@@ -210,3 +212,64 @@ def test_baselines_nmse_hierarchy_on_tdl() -> None:
     assert nmse_2d < nmse_ls
     assert nmse_1d < nmse_ls
     assert nmse_nom < nmse_ls
+
+
+def test_per_frame_rank1_oracle_exact_matrix_and_multi_pci() -> None:
+    """Verify Eq. (44) rank-1 matrix equivalence and Eq. (45) analytical NMSE across multi-PCI."""
+    torch.manual_seed(42)
+    B, N, M = 16, 240, 3
+    H_grid = torch.complex(torch.randn(B, N, M), torch.randn(B, N, M)) / math.sqrt(2.0)
+    H_vec = vec_grid(H_grid)
+    pci = torch.tensor([0, 1, 2, 3] * (B // 4), dtype=torch.long)
+    sigma2 = 0.25
+
+    r_p = torch.empty((B, 144), dtype=torch.complex64)
+    expected = torch.empty_like(H_vec)
+    gen = torch.Generator(device="cpu").manual_seed(123)
+    for t in range(B):
+        v = int(pci[t].item()) % 4
+        spec = SSBGridSpec(pci=v, grid_mode="pbch_symbols", device="cpu")
+        p_idx = spec.pilot_flat_indices
+        h_t = H_vec[t].to(torch.complex128)
+        hp_t = h_t[p_idx]
+        z_t = torch.complex(
+            torch.randn(144, generator=gen, dtype=torch.float64),
+            torch.randn(144, generator=gen, dtype=torch.float64),
+        ) * math.sqrt(sigma2 / 2.0)
+        rp_t = hp_t + z_t
+        r_p[t] = rp_t.to(torch.complex64)
+
+        # Explicit full matrix solve: W*(t) = h(t) h_p(t)^H (h_p(t) h_p(t)^H + sigma2 I)^{-1}
+        Sigma_yy = torch.outer(hp_t, hp_t.conj()) + sigma2 * torch.eye(144, dtype=torch.complex128)
+        W_star = torch.linalg.solve(Sigma_yy.T, torch.outer(h_t, hp_t.conj()).T).T
+        expected[t] = (W_star @ rp_t).to(torch.complex64)
+
+    pred = OracleLMMSEEstimator.estimate_per_frame_oracle_multi_pci(
+        H_vec, r_p, pci=pci, sigma2=sigma2, grid_mode="pbch_symbols"
+    )
+    assert torch.allclose(pred, expected, atol=1e-5, rtol=1e-5)
+
+    # Verify Eq. (45) analytical bound closely matches Monte Carlo average over many noise draws
+    theory = OracleLMMSEEstimator.theoretical_per_frame_oracle_nmse_multi_pci(
+        H_vec, pci=pci, sigma2=sigma2, grid_mode="pbch_symbols"
+    )
+    mc_num = 0.0
+    mc_den = float(torch.sum(H_vec.abs().pow(2)).item())
+    n_mc = 400
+    for _ in range(n_mc):
+        r_p_mc = torch.empty((B, 144), dtype=torch.complex64)
+        for v in range(4):
+            idx = torch.nonzero(pci % 4 == v, as_tuple=False).squeeze(-1)
+            spec = SSBGridSpec(pci=v, grid_mode="pbch_symbols", device="cpu")
+            hp_v = H_vec[idx][:, spec.pilot_flat_indices]
+            z_v = torch.complex(
+                torch.randn(hp_v.shape, generator=gen),
+                torch.randn(hp_v.shape, generator=gen),
+            ) * math.sqrt(sigma2 / 2.0)
+            r_p_mc[idx] = hp_v + z_v
+        pred_mc = OracleLMMSEEstimator.estimate_per_frame_oracle_multi_pci(
+            H_vec, r_p_mc, pci=pci, sigma2=sigma2, grid_mode="pbch_symbols"
+        )
+        mc_num += float(torch.sum((pred_mc - H_vec).abs().pow(2)).item())
+    mc_nmse = (mc_num / n_mc) / mc_den
+    assert abs(mc_nmse - theory["nmse_full"]) / theory["nmse_full"] < 0.03
