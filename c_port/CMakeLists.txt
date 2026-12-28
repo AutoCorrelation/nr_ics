@@ -22,11 +22,30 @@ target_compile_options(nr_ssb_mixer PRIVATE
 
 target_link_libraries(nr_ssb_mixer PUBLIC m)
 
+add_library(nr_ssb_delay_ce STATIC
+    src/nr_ssb_delay_ce.c
+    src/oai_nr_pbch_delay_ce_hook.c
+)
+
+target_include_directories(nr_ssb_delay_ce PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_options(nr_ssb_delay_ce PRIVATE
+    -O3 -Wall -Wextra -Werror
+)
+
+target_link_libraries(nr_ssb_delay_ce PUBLIC m)
+
 if(NR_SSB_MIXER_OAI_INTEGRATION)
     target_compile_definitions(nr_ssb_mixer PUBLIC OAI_INTEGRATION)
+    target_compile_definitions(nr_ssb_delay_ce PUBLIC OAI_INTEGRATION)
 endif()
 
 if(NR_SSB_MIXER_BUILD_TESTS)
     add_executable(test_nr_ssb_mixer tests/test_nr_ssb_mixer.c)
     target_link_libraries(test_nr_ssb_mixer PRIVATE nr_ssb_mixer m)
+
+    add_executable(test_nr_ssb_delay_ce tests/test_nr_ssb_delay_ce.c)
+    target_link_libraries(test_nr_ssb_delay_ce PRIVATE nr_ssb_delay_ce m)
 endif()
