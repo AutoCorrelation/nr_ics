@@ -1,0 +1,3064 @@
+{
+  "rows": [
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 4.8404,
+      "bler": 0.99325,
+      "crc_pass_rate": 0.00675,
+      "evm_pct": 347.7443
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -4.0333,
+      "bler": 0.3585,
+      "crc_pass_rate": 0.6415,
+      "evm_pct": 751.7398
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -6.4295,
+      "bler": 0.08775,
+      "crc_pass_rate": 0.91225,
+      "evm_pct": 560.3074
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.8802,
+      "bler": 0.0705,
+      "crc_pass_rate": 0.9295,
+      "evm_pct": 457.431
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.0062,
+      "bler": 0.065,
+      "crc_pass_rate": 0.935,
+      "evm_pct": 437.4177
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.6119,
+      "bler": 0.14775,
+      "crc_pass_rate": 0.85225,
+      "evm_pct": 557.8968
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.6178,
+      "bler": 0.14375,
+      "crc_pass_rate": 0.85625,
+      "evm_pct": 567.5726
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.361,
+      "bler": 0.0865,
+      "crc_pass_rate": 0.9135,
+      "evm_pct": 534.7525
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.0229,
+      "bler": 0.10675,
+      "crc_pass_rate": 0.89325,
+      "evm_pct": 531.9499
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.5336,
+      "bler": 0.07925,
+      "crc_pass_rate": 0.92075,
+      "evm_pct": 511.7414
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.6956,
+      "bler": 0.06925,
+      "crc_pass_rate": 0.93075,
+      "evm_pct": 500.541
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -2.5717,
+      "bler": 0.2655,
+      "crc_pass_rate": 0.7345,
+      "evm_pct": 480.3319
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -2.5885,
+      "bler": 0.26275,
+      "crc_pass_rate": 0.73725,
+      "evm_pct": 467.0235
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -4.9865,
+      "bler": 0.1575,
+      "crc_pass_rate": 0.8425,
+      "evm_pct": 565.8885
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -6.2703,
+      "bler": 0.10475,
+      "crc_pass_rate": 0.89525,
+      "evm_pct": 553.3944
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -14.7979,
+      "bler": 0.003,
+      "crc_pass_rate": 0.997,
+      "evm_pct": 457.4766
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0025,
+      "crc_pass_rate": 0.9975,
+      "evm_pct": 438.7291
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 3.8297,
+      "bler": 0.92625,
+      "crc_pass_rate": 0.07375,
+      "evm_pct": 327.7234
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -4.5714,
+      "bler": 0.10725,
+      "crc_pass_rate": 0.89275,
+      "evm_pct": 622.3183
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.0764,
+      "bler": 0.0155,
+      "crc_pass_rate": 0.9845,
+      "evm_pct": 486.1547
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.5424,
+      "bler": 0.01325,
+      "crc_pass_rate": 0.98675,
+      "evm_pct": 415.2223
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.6389,
+      "bler": 0.0125,
+      "crc_pass_rate": 0.9875,
+      "evm_pct": 405.6792
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.2028,
+      "bler": 0.03675,
+      "crc_pass_rate": 0.96325,
+      "evm_pct": 487.5711
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.2179,
+      "bler": 0.0355,
+      "crc_pass_rate": 0.9645,
+      "evm_pct": 475.827
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.064,
+      "bler": 0.01625,
+      "crc_pass_rate": 0.98375,
+      "evm_pct": 462.5448
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.776,
+      "bler": 0.02125,
+      "crc_pass_rate": 0.97875,
+      "evm_pct": 468.2621
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.2201,
+      "bler": 0.01675,
+      "crc_pass_rate": 0.98325,
+      "evm_pct": 424.5188
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.3856,
+      "bler": 0.012,
+      "crc_pass_rate": 0.988,
+      "evm_pct": 418.0972
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -3.5812,
+      "bler": 0.058,
+      "crc_pass_rate": 0.942,
+      "evm_pct": 427.4118
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -3.5959,
+      "bler": 0.056,
+      "crc_pass_rate": 0.944,
+      "evm_pct": 424.5553
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.7782,
+      "bler": 0.029,
+      "crc_pass_rate": 0.971,
+      "evm_pct": 501.2076
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -6.9147,
+      "bler": 0.02325,
+      "crc_pass_rate": 0.97675,
+      "evm_pct": 491.2105
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -15.6309,
+      "bler": 0.0005,
+      "crc_pass_rate": 0.9995,
+      "evm_pct": 405.5644
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 388.6174
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 2.8377,
+      "bler": 0.65325,
+      "crc_pass_rate": 0.34675,
+      "evm_pct": 318.572
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -5.1666,
+      "bler": 0.025,
+      "crc_pass_rate": 0.975,
+      "evm_pct": 533.9453
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.7978,
+      "bler": 0.00325,
+      "crc_pass_rate": 0.99675,
+      "evm_pct": 419.7896
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.3244,
+      "bler": 0.00275,
+      "crc_pass_rate": 0.99725,
+      "evm_pct": 351.4136
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.4219,
+      "bler": 0.0025,
+      "crc_pass_rate": 0.9975,
+      "evm_pct": 344.2392
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.8865,
+      "bler": 0.00925,
+      "crc_pass_rate": 0.99075,
+      "evm_pct": 417.0211
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.8856,
+      "bler": 0.00775,
+      "crc_pass_rate": 0.99225,
+      "evm_pct": 412.2657
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.8604,
+      "bler": 0.00275,
+      "crc_pass_rate": 0.99725,
+      "evm_pct": 396.7621
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.5626,
+      "bler": 0.0035,
+      "crc_pass_rate": 0.9965,
+      "evm_pct": 415.4641
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.9832,
+      "bler": 0.00275,
+      "crc_pass_rate": 0.99725,
+      "evm_pct": 376.139
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.1736,
+      "bler": 0.00225,
+      "crc_pass_rate": 0.99775,
+      "evm_pct": 368.0341
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -4.5854,
+      "bler": 0.00525,
+      "crc_pass_rate": 0.99475,
+      "evm_pct": 389.2845
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -4.6028,
+      "bler": 0.0055,
+      "crc_pass_rate": 0.9945,
+      "evm_pct": 381.5742
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.5816,
+      "bler": 0.0045,
+      "crc_pass_rate": 0.9955,
+      "evm_pct": 446.0513
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -7.6338,
+      "bler": 0.00425,
+      "crc_pass_rate": 0.99575,
+      "evm_pct": 410.2027
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -16.767,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 357.0033
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 346.5894
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 1.8391,
+      "bler": 0.23425,
+      "crc_pass_rate": 0.76575,
+      "evm_pct": 317.4161
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -5.7565,
+      "bler": 0.0035,
+      "crc_pass_rate": 0.9965,
+      "evm_pct": 461.5339
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -8.4491,
+      "bler": 0.00075,
+      "crc_pass_rate": 0.99925,
+      "evm_pct": 347.6513
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.0435,
+      "bler": 0.0005,
+      "crc_pass_rate": 0.9995,
+      "evm_pct": 306.7362
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.1476,
+      "bler": 0.0005,
+      "crc_pass_rate": 0.9995,
+      "evm_pct": 302.2834
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.4486,
+      "bler": 0.00175,
+      "crc_pass_rate": 0.99825,
+      "evm_pct": 355.0862
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.4996,
+      "bler": 0.0015,
+      "crc_pass_rate": 0.9985,
+      "evm_pct": 346.7321
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.5848,
+      "bler": 0.00075,
+      "crc_pass_rate": 0.99925,
+      "evm_pct": 334.9311
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.2937,
+      "bler": 0.00075,
+      "crc_pass_rate": 0.99925,
+      "evm_pct": 341.2672
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.7056,
+      "bler": 0.0005,
+      "crc_pass_rate": 0.9995,
+      "evm_pct": 327.5057
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.9105,
+      "bler": 0.001,
+      "crc_pass_rate": 0.999,
+      "evm_pct": 318.9431
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.5521,
+      "bler": 0.0015,
+      "crc_pass_rate": 0.9985,
+      "evm_pct": 349.5466
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.569,
+      "bler": 0.00175,
+      "crc_pass_rate": 0.99825,
+      "evm_pct": 345.9579
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.3206,
+      "bler": 0.00175,
+      "crc_pass_rate": 0.99825,
+      "evm_pct": 394.9911
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -8.2778,
+      "bler": 0.001,
+      "crc_pass_rate": 0.999,
+      "evm_pct": 347.2886
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -17.5716,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 313.58
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 305.5994
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 0.8267,
+      "bler": 0.0355,
+      "crc_pass_rate": 0.9645,
+      "evm_pct": 292.2249
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -6.4278,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 378.3175
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -9.2433,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 304.3643
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.9123,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 272.1151
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.0087,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 275.4209
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.1964,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 298.6314
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.2682,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 300.212
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.4556,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 300.1112
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.1999,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 293.5175
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.56,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 279.0298
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.7858,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 275.7187
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.5842,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 301.1938
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.5992,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 300.0956
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.1195,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 339.5152
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -9.0383,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 314.9448
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -18.736,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 279.277
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 273.4221
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -0.1698,
+      "bler": 0.00575,
+      "crc_pass_rate": 0.99425,
+      "evm_pct": 279.3964
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.1056,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 377.6988
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -9.9757,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 274.4707
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.6916,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 247.7234
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.7802,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 256.9498
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.8743,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 282.0056
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.9898,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 264.1472
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.249,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 256.9172
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.0042,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 269.5659
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.3221,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 250.5894
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.5641,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 246.0257
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.5979,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 281.4223
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.6112,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 281.4786
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.8812,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 293.6921
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -9.7824,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 275.7603
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -19.6894,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 243.799
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 239.5701
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -1.1642,
+      "bler": 0.00075,
+      "crc_pass_rate": 0.99925,
+      "evm_pct": 257.2812
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.8061,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 288.9281
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -10.737,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 243.8957
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.5503,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 222.6036
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.6378,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 230.4923
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.5897,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 234.2134
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.752,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 225.5289
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.0701,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 228.3974
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.8866,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 236.66
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.1442,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 222.104
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.4214,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 216.1865
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.5884,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 247.9415
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.5992,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 252.9347
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.6357,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 259.7578
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -10.5334,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 239.795
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -20.6391,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 218.2388
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 215.318
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -2.153,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 245.3621
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -8.494,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 248.1095
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -11.4768,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 210.1641
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.336,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 201.6098
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.4133,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 191.095
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.3543,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 201.4443
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.5348,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 204.3011
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.8803,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 199.2471
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.7113,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 199.0152
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.938,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 190.8143
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.2152,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 190.317
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.5364,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 217.4399
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.552,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 214.4001
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.3949,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 228.3481
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -11.2665,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 213.6256
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -21.6114,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 192.0549
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 189.8118
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -4.1669,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 209.5842
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -9.9943,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 190.8788
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -13.0549,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 173.0645
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -14.0789,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 155.5677
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -14.1515,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 157.7305
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.9176,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 159.2745
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.1285,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 160.3199
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.5806,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 159.8363
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.4273,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 164.1156
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.6264,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 156.7086
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.9318,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 157.5486
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.5284,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 165.5644
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.5428,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 170.3471
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.9918,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 178.6311
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -12.8162,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 169.8618
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -23.5519,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 151.2276
+    },
+    {
+      "scenario": "tdl_b_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 149.7807
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 4.836,
+      "bler": 0.98625,
+      "crc_pass_rate": 0.01375,
+      "evm_pct": 335.3216
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -5.0801,
+      "bler": 0.11975,
+      "crc_pass_rate": 0.88025,
+      "evm_pct": 515.9857
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.8719,
+      "bler": 0.01825,
+      "crc_pass_rate": 0.98175,
+      "evm_pct": 284.0147
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.2325,
+      "bler": 0.005,
+      "crc_pass_rate": 0.995,
+      "evm_pct": 212.1125
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.2906,
+      "bler": 0.00475,
+      "crc_pass_rate": 0.99525,
+      "evm_pct": 211.2896
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.6151,
+      "bler": 0.03575,
+      "crc_pass_rate": 0.96425,
+      "evm_pct": 333.6894
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.7815,
+      "bler": 0.03175,
+      "crc_pass_rate": 0.96825,
+      "evm_pct": 332.9857
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.9305,
+      "bler": 0.01675,
+      "crc_pass_rate": 0.98325,
+      "evm_pct": 276.5121
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.0305,
+      "bler": 0.031,
+      "crc_pass_rate": 0.969,
+      "evm_pct": 317.1541
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.2464,
+      "bler": 0.0135,
+      "crc_pass_rate": 0.9865,
+      "evm_pct": 261.2734
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.0903,
+      "bler": 0.0095,
+      "crc_pass_rate": 0.9905,
+      "evm_pct": 235.0484
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -2.5792,
+      "bler": 0.186,
+      "crc_pass_rate": 0.814,
+      "evm_pct": 408.8368
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -2.5965,
+      "bler": 0.1875,
+      "crc_pass_rate": 0.8125,
+      "evm_pct": 396.6145
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.3199,
+      "bler": 0.06575,
+      "crc_pass_rate": 0.93425,
+      "evm_pct": 389.3682
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -7.337,
+      "bler": 0.02525,
+      "crc_pass_rate": 0.97475,
+      "evm_pct": 315.7938
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -14.7497,
+      "bler": 0.0005,
+      "crc_pass_rate": 0.9995,
+      "evm_pct": 200.3181
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -7.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 188.5257
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 3.8262,
+      "bler": 0.899,
+      "crc_pass_rate": 0.101,
+      "evm_pct": 326.3279
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -5.7598,
+      "bler": 0.01025,
+      "crc_pass_rate": 0.98975,
+      "evm_pct": 406.009
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -8.6456,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 235.9135
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.9724,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 181.8399
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.031,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 180.6968
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.3606,
+      "bler": 0.001,
+      "crc_pass_rate": 0.999,
+      "evm_pct": 272.9805
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.546,
+      "bler": 0.00075,
+      "crc_pass_rate": 0.99925,
+      "evm_pct": 266.4023
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.7995,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 224.8933
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.9448,
+      "bler": 0.001,
+      "crc_pass_rate": 0.999,
+      "evm_pct": 251.7629
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.0951,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 213.0892
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.9795,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 194.627
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -3.5872,
+      "bler": 0.01675,
+      "crc_pass_rate": 0.98325,
+      "evm_pct": 341.1652
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -3.6018,
+      "bler": 0.0175,
+      "crc_pass_rate": 0.9825,
+      "evm_pct": 338.2716
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.1756,
+      "bler": 0.00425,
+      "crc_pass_rate": 0.99575,
+      "evm_pct": 311.537
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -8.0285,
+      "bler": 0.0005,
+      "crc_pass_rate": 0.9995,
+      "evm_pct": 257.2209
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -15.6404,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 173.3871
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -6.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 166.0741
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 2.8318,
+      "bler": 0.5485,
+      "crc_pass_rate": 0.4515,
+      "evm_pct": 322.9254
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -6.4285,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 305.5825
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -9.4292,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 190.4911
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.745,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 158.1518
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.7919,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 157.6316
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.12,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 217.1947
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.3017,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 209.7579
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.6934,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 185.0701
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.8204,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 200.0109
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.9192,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 179.1109
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.8381,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 165.0546
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -4.5965,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 273.393
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -4.614,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 275.0803
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.0434,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 251.9042
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -8.7194,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 214.0762
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -16.7036,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 152.5546
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -5.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 146.741
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 1.8351,
+      "bler": 0.1235,
+      "crc_pass_rate": 0.8765,
+      "evm_pct": 304.5318
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.1035,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 247.0054
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -10.1128,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 160.7668
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.4193,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 138.1982
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.4824,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 137.5793
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.8058,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 179.6196
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.026,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 173.9744
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.4834,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 155.7795
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.6436,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 168.65
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.6897,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 153.1617
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.6147,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 141.6692
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.5612,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 226.3787
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -5.5787,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 234.2166
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.824,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 204.6596
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -9.351,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 173.3886
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -17.6198,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 134.5351
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -4.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 130.479
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": 0.822,
+      "bler": 0.007,
+      "crc_pass_rate": 0.993,
+      "evm_pct": 285.9044
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -7.8646,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 198.2112
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -10.9375,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 137.9763
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.2035,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 121.7783
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.2914,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 121.3301
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.619,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 149.7884
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.8651,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 146.3287
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.4211,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 133.6335
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.6521,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 141.3837
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.5689,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 132.677
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.4746,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 123.9637
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.5952,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 180.2401
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -6.6107,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 183.5767
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.7019,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 170.2791
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -10.1193,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 147.6334
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -18.6655,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 119.1842
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -3.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 116.4303
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -0.1759,
+      "bler": 0.00025,
+      "crc_pass_rate": 0.99975,
+      "evm_pct": 266.2622
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -8.6246,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 160.5176
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -11.7006,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 120.555
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.8742,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 108.3955
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.9732,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 108.0856
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.3331,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 129.1508
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.6207,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 125.8485
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.2266,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 116.8722
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.54,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 123.0449
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.316,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 116.5345
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.2235,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 109.9293
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.6124,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 149.791
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -7.6264,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 152.0808
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.5151,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 142.3048
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -10.7806,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 128.5448
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -19.6147,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 106.8456
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -2.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 104.5867
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -1.1697,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 244.6698
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -9.4009,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 133.815
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -12.4433,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 105.8125
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -14.5694,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 96.7
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -14.6678,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 96.4509
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.0927,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 114.1839
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.4383,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 109.3607
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.0668,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 102.8024
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.5243,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 106.8677
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.146,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 102.6191
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -14.0349,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 97.7828
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.6074,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 126.0967
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -8.6192,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 124.5053
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -10.3165,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 122.906
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -11.5022,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 111.4572
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -20.6767,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 95.5513
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": -1.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 94.3061
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -2.1596,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 221.073
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -10.1347,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 113.9198
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -13.1778,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 94.2525
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -15.2331,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 87.5338
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -15.3365,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 87.3527
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.8317,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 98.1556
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.2198,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 97.0094
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.8686,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 91.4656
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.4463,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 94.4625
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.9224,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 91.6242
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -14.7761,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 88.3053
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.5577,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 106.3749
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -9.574,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 105.9492
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.0873,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 105.0749
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -12.1849,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 98.3565
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -21.6093,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 86.7429
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 0.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 85.634
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "LS + FIR (OAI filt8)",
+      "category": "classical_blind",
+      "nmse_pbch_db": -4.1745,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 164.2427
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "1D-LMMSE",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -11.7462,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 86.0346
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Sample 2D-LMMSE (on r_p)",
+      "category": "classical_known_snr",
+      "nmse_pbch_db": -14.6648,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 76.6299
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "U1WienerDC-OAI-Lite",
+      "category": "blind_neural",
+      "nmse_pbch_db": -16.5684,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 72.9234
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "U1WienerDC-Pareto",
+      "category": "blind_neural",
+      "nmse_pbch_db": -16.6667,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 72.681
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.3149,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 79.1748
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "CE-ViT-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -13.8088,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 77.7168
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "PatchMixer-12x3+Pos",
+      "category": "blind_neural",
+      "nmse_pbch_db": -15.4252,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 74.5695
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Complex12x3LiteGated",
+      "category": "blind_neural",
+      "nmse_pbch_db": -15.227,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 76.2805
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Spectral-Delay-12x3",
+      "category": "blind_neural",
+      "nmse_pbch_db": -15.4673,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 74.9571
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "PhaseEquiv-Hybrid",
+      "category": "blind_neural",
+      "nmse_pbch_db": -16.2485,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 73.1584
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "AMMSE-Transformer-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.5542,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 81.477
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "PatchMixerAMMSE-Blind",
+      "category": "blind_neural",
+      "nmse_pbch_db": -11.5703,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 81.6827
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "AMMSE-Transformer-PerSample",
+      "category": "blind_neural",
+      "nmse_pbch_db": -12.6848,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 82.4284
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "AMMSE-Transformer-PerSNR",
+      "category": "known_snr_ref",
+      "nmse_pbch_db": -13.5759,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 79.2365
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Oracle_PerFrame_Rank1",
+      "category": "oracle_bound",
+      "nmse_pbch_db": -23.5228,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 72.1534
+    },
+    {
+      "scenario": "tdl_d_usrp_n78_step1",
+      "snr_db": 2.0,
+      "method": "Perfect CSI [Ref]",
+      "category": "reference",
+      "nmse_pbch_db": null,
+      "bler": 0.0,
+      "crc_pass_rate": 1.0,
+      "evm_pct": 71.5496
+    }
+  ]
+}

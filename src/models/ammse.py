@@ -440,3 +440,201 @@ class PatchMixerAMMSE(nn.Module):
     @staticmethod
     def apply_linear_filter(W: torch.Tensor, h_init: torch.Tensor) -> torch.Tensor:
         return AMMSEModel.apply_linear_filter(W, h_init)
+
+
+def slice_canonical_243(
+    h_canon: torch.Tensor,
+    pci: torch.Tensor,
+    n_sc_out: int = 240,
+    n_sc_canon: int = 243,
+    n_sym: int = 3,
+) -> torch.Tensor:
+    """Slice ``(B, n_sc_canon * n_sym)`` canonical v=0-aligned grid back to ``(B, n_sc_out * n_sym)``.
+
+    Canonical coordinate mapping: ``u = k + (3 - v)`` where ``v = pci % 4``, so PBCH DM-RS
+    pilot index ``n`` (``k = 4*n + v``) always sits at canonical subcarrier ``u = 4*n + 3``.
+    """
+    B = h_canon.shape[0]
+    dev = h_canon.device
+    v = (pci.to(device=dev, dtype=torch.long) % 4)
+    start = 3 - v  # (B,) in {0, 1, 2, 3}
+    # Column-major vec_grid: idx = u + n_sc_canon * m
+    grid = h_canon.reshape(B, n_sym, n_sc_canon).transpose(1, 2)  # (B, 243, 3)
+    idx_u = start[:, None] + torch.arange(n_sc_out, device=dev, dtype=torch.long)[None, :]  # (B, 240)
+    idx_u = idx_u.unsqueeze(-1).expand(B, n_sc_out, n_sym)
+    sliced = torch.gather(grid, 1, idx_u)  # (B, 240, 3)
+    return sliced.transpose(1, 2).contiguous().reshape(B, n_sc_out * n_sym)
+
+
+def build_canonical_243_ls2d_matrix(
+    n_sc_canon: int = 243,
+    n_sym: int = 3,
+    device: torch.device | str = "cpu",
+) -> torch.Tensor:
+    """Build exact real LS+2D linear matrix ``M_ls2d in R^{(243*3) x 144}`` on canonical grid.
+
+    Pilot placement matches ``u = 4*n + 3``:
+      - sym 1 (m=0): cols 0..59 at u = 3, 7, ..., 239
+      - sym 2 (m=1): left cols 60..71 at u = 3..47, right cols 72..83 at u = 195..239
+      - sym 3 (m=2): cols 84..143 at u = 3, 7, ..., 239
+    SSS hole union (u = 48..194) on sym 2 is filled with 0.5 * (sym1[u] + sym3[u]).
+    """
+    if n_sym != 3:
+        raise ValueError(f"Expected n_sym=3 for PBCH symbols, got {n_sym}")
+    W = torch.zeros((n_sc_canon * n_sym, 144), dtype=torch.float32, device=device)
+
+    def _fill_1d_hold(row_offset: int, u_start: int, u_end: int, p_u: list[int], p_cols: list[int]) -> None:
+        n_seg = len(p_u)
+        for u in range(u_start, u_end):
+            row = row_offset + u
+            if u <= p_u[0]:
+                W[row, p_cols[0]] = 1.0
+            elif u >= p_u[-1]:
+                W[row, p_cols[-1]] = 1.0
+            else:
+                for i in range(n_seg - 1):
+                    u0, u1 = p_u[i], p_u[i + 1]
+                    if u0 <= u <= u1:
+                        alpha = float(u - u0) / float(u1 - u0)
+                        W[row, p_cols[i]] = 1.0 - alpha
+                        W[row, p_cols[i + 1]] = alpha
+                        break
+
+    p_full = [4 * n + 3 for n in range(60)]
+    p_left = [4 * n + 3 for n in range(12)]
+    p_right = [4 * n + 3 for n in range(48, 60)]
+
+    # sym 1 (m=0)
+    _fill_1d_hold(0, 0, n_sc_canon, p_full, list(range(0, 60)))
+    # sym 3 (m=2)
+    _fill_1d_hold(2 * n_sc_canon, 0, n_sc_canon, p_full, list(range(84, 144)))
+    # sym 2 (m=1) left and right segments + temporal average across central gap u=48..194
+    _fill_1d_hold(n_sc_canon, 0, 48, p_left, list(range(60, 72)))
+    _fill_1d_hold(n_sc_canon, 195, n_sc_canon, p_right, list(range(72, 84)))
+    for u in range(48, 195):
+        W[n_sc_canon + u] = 0.5 * (W[u] + W[2 * n_sc_canon + u])
+
+    return W
+
+
+class Canonical243AMMSEWrapper(nn.Module):
+    """Wraps AMMSEModel or PatchMixerAMMSE with canonical v=0 shift + 243x3 output slicing.
+
+    Unifies all 4 PCI shifts (``v = PCI % 4``) into a single canonical pilot geometry
+    ``u = 4*n + 3`` so fixed linear filters ``W in C^{729 x 144}`` operate identically
+    across multi-PCI deployments without covariance splitting.
+    """
+
+    def __init__(
+        self,
+        core: AMMSEModel | PatchMixerAMMSE,
+        rms_scale_equivariant: bool = False,
+        n_sc_out: int = 240,
+    ) -> None:
+        super().__init__()
+        if core.n_subcarriers != 243 or core.n_symbols != 3:
+            raise ValueError(
+                f"Expected core grid (243, 3), got ({core.n_subcarriers}, {core.n_symbols})"
+            )
+        self.core = core
+        self.is_patch_mixer = isinstance(core, PatchMixerAMMSE)
+        self.rms_scale_equivariant = bool(rms_scale_equivariant)
+        self.n_sc_out = int(n_sc_out)
+        self.n_sc_canon = core.n_subcarriers
+        self.n_sym = core.n_symbols
+        if self.is_patch_mixer:
+            self.register_buffer("M_ls2d", build_canonical_243_ls2d_matrix(self.n_sc_canon, self.n_sym))
+        else:
+            self.register_buffer("M_ls2d", None)
+
+    def _run_canonical(self, r_p: torch.Tensor) -> torch.Tensor:
+        r_p_c = _to_complex_pilots(r_p)
+        if self.is_patch_mixer:
+            assert self.M_ls2d is not None
+            h_init_243 = r_p_c @ self.M_ls2d.to(device=r_p_c.device, dtype=torch.complex64).T
+            return self.core(h_init_243)
+        return self.core(r_p_c)
+
+    def forward(self, r_p: torch.Tensor, pci: torch.Tensor) -> torch.Tensor:
+        r_p_c = _to_complex_pilots(r_p)
+        if self.rms_scale_equivariant:
+            rms = torch.sqrt(r_p_c.abs().square().mean(dim=1, keepdim=True) + 1e-12)
+            r_p_in = r_p_c / rms
+            h_canon = self._run_canonical(r_p_in) * rms
+        else:
+            h_canon = self._run_canonical(r_p_c)
+        return slice_canonical_243(h_canon, pci, self.n_sc_out, self.n_sc_canon, self.n_sym)
+
+    @torch.no_grad()
+    def export_effective_filter(self) -> torch.Tensor:
+        """Export single fixed complex64 linear filter ``W_eff in C^{729 x 144}``."""
+        if self.core.filter_mode != "global_token":
+            raise ValueError(
+                f"export_effective_filter() requires filter_mode='global_token', got {self.core.filter_mode!r}"
+            )
+        if self.is_patch_mixer:
+            assert isinstance(self.core, PatchMixerAMMSE) and self.M_ls2d is not None
+            W_patch = self.core.export_linear_filter().to(torch.complex64)  # (729, 729)
+            M_c = self.M_ls2d.to(device=W_patch.device, dtype=torch.complex64)  # (729, 144)
+            return (W_patch @ M_c).detach()
+        assert isinstance(self.core, AMMSEModel)
+        return self.core.export_linear_filter().to(torch.complex64).detach()
+
+    @staticmethod
+    def apply_effective_filter(
+        W_eff: torch.Tensor,
+        r_p: torch.Tensor,
+        pci: torch.Tensor,
+        n_sc_out: int = 240,
+        n_sc_canon: int = 243,
+        n_sym: int = 3,
+    ) -> torch.Tensor:
+        """Apply exported ``W_eff in C^{729 x 144}`` and slice to ``(B, 720)``."""
+        r_p_c = _to_complex_pilots(r_p)
+        h_canon = r_p_c @ W_eff.to(device=r_p_c.device, dtype=torch.complex64).T
+        return slice_canonical_243(h_canon, pci, n_sc_out, n_sc_canon, n_sym)
+
+
+def estimate_ammse_flops(wrapper: Canonical243AMMSEWrapper) -> dict[str, int | float]:
+    """Estimate exact real-valued inference FLOPs, params, and FP32 memory for A-MMSE wrappers."""
+    if wrapper.core.filter_mode == "global_token":
+        # Slicing rows of W_eff per PCI computes 720 complex outputs from 144 complex inputs
+        n_out = wrapper.n_sc_out * wrapper.n_sym
+        n_in = 144
+        flops = 8 * n_out * n_in  # 829,440 FLOPs
+        stored_floats = 2 * wrapper.n_sc_canon * wrapper.n_sym * n_in  # 209,952 real floats
+        return {
+            "total_flops": int(flops),
+            "params": int(stored_floats),
+            "fp32_mem_mb": round(stored_floats * 4.0 / (1024.0 * 1024.0), 4),
+            "train_encoder_params": int(sum(p.numel() for p in wrapper.core.parameters())),
+        }
+
+    # Per-sample AMMSEModel: include encoder + decoder + bmm(W, r_p)
+    assert isinstance(wrapper.core, AMMSEModel)
+    core = wrapper.core
+    S = 2 * core.num_pilots  # 288
+    d1 = core.n_subcarriers  # 243
+    d2 = core.nm             # 729
+    d_ffn = core.d_ffn       # 576
+    L1 = len(core.freq_encoder)
+    L2 = len(core.temp_encoder)
+
+    def _tr_block_flops(d: int) -> int:
+        return (2 * S * 3 * d * d) + (4 * S * S * d) + (2 * S * d * d) + (4 * S * d * d_ffn)
+
+    emb_flops = 2 * S * d1
+    enc1_flops = L1 * _tr_block_flops(d1)
+    proj_flops = 2 * S * d1 * d2
+    enc2_flops = L2 * _tr_block_flops(d2)
+    # TokenWiseResidualFC: 3 residual FC layers (d2 -> d2) per token + shortcut
+    dec_flops = S * (2 * d2 * d2 * 3 + 2 * d2 * d2)
+    matmul_flops = 8 * d2 * core.num_pilots
+    total_flops = emb_flops + enc1_flops + proj_flops + enc2_flops + dec_flops + matmul_flops
+    params = sum(p.numel() for p in core.parameters())
+    return {
+        "total_flops": int(total_flops),
+        "params": int(params),
+        "fp32_mem_mb": round(params * 4.0 / (1024.0 * 1024.0), 4),
+        "train_encoder_params": int(params),
+    }

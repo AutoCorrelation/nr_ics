@@ -1,0 +1,307 @@
+scenario,snr_db,method,category,nmse_pbch_db,bler,crc_pass_rate,evm_pct
+tdl_b_usrp_n78_step1,-7.0,LS + FIR (OAI filt8),classical_blind,4.8404,0.99325,0.00675,347.7443
+tdl_b_usrp_n78_step1,-7.0,1D-LMMSE,classical_known_snr,-4.0333,0.3585,0.6415,751.7398
+tdl_b_usrp_n78_step1,-7.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-6.4295,0.08775,0.91225,560.3074
+tdl_b_usrp_n78_step1,-7.0,U1WienerDC-OAI-Lite,blind_neural,-6.8802,0.0705,0.9295,457.431
+tdl_b_usrp_n78_step1,-7.0,U1WienerDC-Pareto,blind_neural,-7.0062,0.065,0.935,437.4177
+tdl_b_usrp_n78_step1,-7.0,ViT-Blind,blind_neural,-5.6119,0.14775,0.85225,557.8968
+tdl_b_usrp_n78_step1,-7.0,CE-ViT-Blind,blind_neural,-5.6178,0.14375,0.85625,567.5726
+tdl_b_usrp_n78_step1,-7.0,PatchMixer-12x3+Pos,blind_neural,-6.361,0.0865,0.9135,534.7525
+tdl_b_usrp_n78_step1,-7.0,Complex12x3LiteGated,blind_neural,-6.0229,0.10675,0.89325,531.9499
+tdl_b_usrp_n78_step1,-7.0,Spectral-Delay-12x3,blind_neural,-6.5336,0.07925,0.92075,511.7414
+tdl_b_usrp_n78_step1,-7.0,PhaseEquiv-Hybrid,blind_neural,-6.6956,0.06925,0.93075,500.541
+tdl_b_usrp_n78_step1,-7.0,AMMSE-Transformer-Blind,blind_neural,-2.5717,0.2655,0.7345,480.3319
+tdl_b_usrp_n78_step1,-7.0,PatchMixerAMMSE-Blind,blind_neural,-2.5885,0.26275,0.73725,467.0235
+tdl_b_usrp_n78_step1,-7.0,AMMSE-Transformer-PerSample,blind_neural,-4.9865,0.1575,0.8425,565.8885
+tdl_b_usrp_n78_step1,-7.0,AMMSE-Transformer-PerSNR,known_snr_ref,-6.2703,0.10475,0.89525,553.3944
+tdl_b_usrp_n78_step1,-7.0,Oracle_PerFrame_Rank1,oracle_bound,-14.7979,0.003,0.997,457.4766
+tdl_b_usrp_n78_step1,-7.0,Perfect CSI [Ref],reference,,0.0025,0.9975,438.7291
+tdl_b_usrp_n78_step1,-6.0,LS + FIR (OAI filt8),classical_blind,3.8297,0.92625,0.07375,327.7234
+tdl_b_usrp_n78_step1,-6.0,1D-LMMSE,classical_known_snr,-4.5714,0.10725,0.89275,622.3183
+tdl_b_usrp_n78_step1,-6.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-7.0764,0.0155,0.9845,486.1547
+tdl_b_usrp_n78_step1,-6.0,U1WienerDC-OAI-Lite,blind_neural,-7.5424,0.01325,0.98675,415.2223
+tdl_b_usrp_n78_step1,-6.0,U1WienerDC-Pareto,blind_neural,-7.6389,0.0125,0.9875,405.6792
+tdl_b_usrp_n78_step1,-6.0,ViT-Blind,blind_neural,-6.2028,0.03675,0.96325,487.5711
+tdl_b_usrp_n78_step1,-6.0,CE-ViT-Blind,blind_neural,-6.2179,0.0355,0.9645,475.827
+tdl_b_usrp_n78_step1,-6.0,PatchMixer-12x3+Pos,blind_neural,-7.064,0.01625,0.98375,462.5448
+tdl_b_usrp_n78_step1,-6.0,Complex12x3LiteGated,blind_neural,-6.776,0.02125,0.97875,468.2621
+tdl_b_usrp_n78_step1,-6.0,Spectral-Delay-12x3,blind_neural,-7.2201,0.01675,0.98325,424.5188
+tdl_b_usrp_n78_step1,-6.0,PhaseEquiv-Hybrid,blind_neural,-7.3856,0.012,0.988,418.0972
+tdl_b_usrp_n78_step1,-6.0,AMMSE-Transformer-Blind,blind_neural,-3.5812,0.058,0.942,427.4118
+tdl_b_usrp_n78_step1,-6.0,PatchMixerAMMSE-Blind,blind_neural,-3.5959,0.056,0.944,424.5553
+tdl_b_usrp_n78_step1,-6.0,AMMSE-Transformer-PerSample,blind_neural,-5.7782,0.029,0.971,501.2076
+tdl_b_usrp_n78_step1,-6.0,AMMSE-Transformer-PerSNR,known_snr_ref,-6.9147,0.02325,0.97675,491.2105
+tdl_b_usrp_n78_step1,-6.0,Oracle_PerFrame_Rank1,oracle_bound,-15.6309,0.0005,0.9995,405.5644
+tdl_b_usrp_n78_step1,-6.0,Perfect CSI [Ref],reference,,0.00025,0.99975,388.6174
+tdl_b_usrp_n78_step1,-5.0,LS + FIR (OAI filt8),classical_blind,2.8377,0.65325,0.34675,318.572
+tdl_b_usrp_n78_step1,-5.0,1D-LMMSE,classical_known_snr,-5.1666,0.025,0.975,533.9453
+tdl_b_usrp_n78_step1,-5.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-7.7978,0.00325,0.99675,419.7896
+tdl_b_usrp_n78_step1,-5.0,U1WienerDC-OAI-Lite,blind_neural,-8.3244,0.00275,0.99725,351.4136
+tdl_b_usrp_n78_step1,-5.0,U1WienerDC-Pareto,blind_neural,-8.4219,0.0025,0.9975,344.2392
+tdl_b_usrp_n78_step1,-5.0,ViT-Blind,blind_neural,-6.8865,0.00925,0.99075,417.0211
+tdl_b_usrp_n78_step1,-5.0,CE-ViT-Blind,blind_neural,-6.8856,0.00775,0.99225,412.2657
+tdl_b_usrp_n78_step1,-5.0,PatchMixer-12x3+Pos,blind_neural,-7.8604,0.00275,0.99725,396.7621
+tdl_b_usrp_n78_step1,-5.0,Complex12x3LiteGated,blind_neural,-7.5626,0.0035,0.9965,415.4641
+tdl_b_usrp_n78_step1,-5.0,Spectral-Delay-12x3,blind_neural,-7.9832,0.00275,0.99725,376.139
+tdl_b_usrp_n78_step1,-5.0,PhaseEquiv-Hybrid,blind_neural,-8.1736,0.00225,0.99775,368.0341
+tdl_b_usrp_n78_step1,-5.0,AMMSE-Transformer-Blind,blind_neural,-4.5854,0.00525,0.99475,389.2845
+tdl_b_usrp_n78_step1,-5.0,PatchMixerAMMSE-Blind,blind_neural,-4.6028,0.0055,0.9945,381.5742
+tdl_b_usrp_n78_step1,-5.0,AMMSE-Transformer-PerSample,blind_neural,-6.5816,0.0045,0.9955,446.0513
+tdl_b_usrp_n78_step1,-5.0,AMMSE-Transformer-PerSNR,known_snr_ref,-7.6338,0.00425,0.99575,410.2027
+tdl_b_usrp_n78_step1,-5.0,Oracle_PerFrame_Rank1,oracle_bound,-16.767,0.0,1.0,357.0033
+tdl_b_usrp_n78_step1,-5.0,Perfect CSI [Ref],reference,,0.0,1.0,346.5894
+tdl_b_usrp_n78_step1,-4.0,LS + FIR (OAI filt8),classical_blind,1.8391,0.23425,0.76575,317.4161
+tdl_b_usrp_n78_step1,-4.0,1D-LMMSE,classical_known_snr,-5.7565,0.0035,0.9965,461.5339
+tdl_b_usrp_n78_step1,-4.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-8.4491,0.00075,0.99925,347.6513
+tdl_b_usrp_n78_step1,-4.0,U1WienerDC-OAI-Lite,blind_neural,-9.0435,0.0005,0.9995,306.7362
+tdl_b_usrp_n78_step1,-4.0,U1WienerDC-Pareto,blind_neural,-9.1476,0.0005,0.9995,302.2834
+tdl_b_usrp_n78_step1,-4.0,ViT-Blind,blind_neural,-7.4486,0.00175,0.99825,355.0862
+tdl_b_usrp_n78_step1,-4.0,CE-ViT-Blind,blind_neural,-7.4996,0.0015,0.9985,346.7321
+tdl_b_usrp_n78_step1,-4.0,PatchMixer-12x3+Pos,blind_neural,-8.5848,0.00075,0.99925,334.9311
+tdl_b_usrp_n78_step1,-4.0,Complex12x3LiteGated,blind_neural,-8.2937,0.00075,0.99925,341.2672
+tdl_b_usrp_n78_step1,-4.0,Spectral-Delay-12x3,blind_neural,-8.7056,0.0005,0.9995,327.5057
+tdl_b_usrp_n78_step1,-4.0,PhaseEquiv-Hybrid,blind_neural,-8.9105,0.001,0.999,318.9431
+tdl_b_usrp_n78_step1,-4.0,AMMSE-Transformer-Blind,blind_neural,-5.5521,0.0015,0.9985,349.5466
+tdl_b_usrp_n78_step1,-4.0,PatchMixerAMMSE-Blind,blind_neural,-5.569,0.00175,0.99825,345.9579
+tdl_b_usrp_n78_step1,-4.0,AMMSE-Transformer-PerSample,blind_neural,-7.3206,0.00175,0.99825,394.9911
+tdl_b_usrp_n78_step1,-4.0,AMMSE-Transformer-PerSNR,known_snr_ref,-8.2778,0.001,0.999,347.2886
+tdl_b_usrp_n78_step1,-4.0,Oracle_PerFrame_Rank1,oracle_bound,-17.5716,0.0,1.0,313.58
+tdl_b_usrp_n78_step1,-4.0,Perfect CSI [Ref],reference,,0.0,1.0,305.5994
+tdl_b_usrp_n78_step1,-3.0,LS + FIR (OAI filt8),classical_blind,0.8267,0.0355,0.9645,292.2249
+tdl_b_usrp_n78_step1,-3.0,1D-LMMSE,classical_known_snr,-6.4278,0.00025,0.99975,378.3175
+tdl_b_usrp_n78_step1,-3.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-9.2433,0.0,1.0,304.3643
+tdl_b_usrp_n78_step1,-3.0,U1WienerDC-OAI-Lite,blind_neural,-9.9123,0.0,1.0,272.1151
+tdl_b_usrp_n78_step1,-3.0,U1WienerDC-Pareto,blind_neural,-10.0087,0.0,1.0,275.4209
+tdl_b_usrp_n78_step1,-3.0,ViT-Blind,blind_neural,-8.1964,0.0,1.0,298.6314
+tdl_b_usrp_n78_step1,-3.0,CE-ViT-Blind,blind_neural,-8.2682,0.00025,0.99975,300.212
+tdl_b_usrp_n78_step1,-3.0,PatchMixer-12x3+Pos,blind_neural,-9.4556,0.0,1.0,300.1112
+tdl_b_usrp_n78_step1,-3.0,Complex12x3LiteGated,blind_neural,-9.1999,0.0,1.0,293.5175
+tdl_b_usrp_n78_step1,-3.0,Spectral-Delay-12x3,blind_neural,-9.56,0.0,1.0,279.0298
+tdl_b_usrp_n78_step1,-3.0,PhaseEquiv-Hybrid,blind_neural,-9.7858,0.0,1.0,275.7187
+tdl_b_usrp_n78_step1,-3.0,AMMSE-Transformer-Blind,blind_neural,-6.5842,0.0,1.0,301.1938
+tdl_b_usrp_n78_step1,-3.0,PatchMixerAMMSE-Blind,blind_neural,-6.5992,0.0,1.0,300.0956
+tdl_b_usrp_n78_step1,-3.0,AMMSE-Transformer-PerSample,blind_neural,-8.1195,0.0,1.0,339.5152
+tdl_b_usrp_n78_step1,-3.0,AMMSE-Transformer-PerSNR,known_snr_ref,-9.0383,0.0,1.0,314.9448
+tdl_b_usrp_n78_step1,-3.0,Oracle_PerFrame_Rank1,oracle_bound,-18.736,0.0,1.0,279.277
+tdl_b_usrp_n78_step1,-3.0,Perfect CSI [Ref],reference,,0.0,1.0,273.4221
+tdl_b_usrp_n78_step1,-2.0,LS + FIR (OAI filt8),classical_blind,-0.1698,0.00575,0.99425,279.3964
+tdl_b_usrp_n78_step1,-2.0,1D-LMMSE,classical_known_snr,-7.1056,0.00025,0.99975,377.6988
+tdl_b_usrp_n78_step1,-2.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-9.9757,0.0,1.0,274.4707
+tdl_b_usrp_n78_step1,-2.0,U1WienerDC-OAI-Lite,blind_neural,-10.6916,0.0,1.0,247.7234
+tdl_b_usrp_n78_step1,-2.0,U1WienerDC-Pareto,blind_neural,-10.7802,0.0,1.0,256.9498
+tdl_b_usrp_n78_step1,-2.0,ViT-Blind,blind_neural,-8.8743,0.0,1.0,282.0056
+tdl_b_usrp_n78_step1,-2.0,CE-ViT-Blind,blind_neural,-8.9898,0.0,1.0,264.1472
+tdl_b_usrp_n78_step1,-2.0,PatchMixer-12x3+Pos,blind_neural,-10.249,0.0,1.0,256.9172
+tdl_b_usrp_n78_step1,-2.0,Complex12x3LiteGated,blind_neural,-10.0042,0.0,1.0,269.5659
+tdl_b_usrp_n78_step1,-2.0,Spectral-Delay-12x3,blind_neural,-10.3221,0.0,1.0,250.5894
+tdl_b_usrp_n78_step1,-2.0,PhaseEquiv-Hybrid,blind_neural,-10.5641,0.00025,0.99975,246.0257
+tdl_b_usrp_n78_step1,-2.0,AMMSE-Transformer-Blind,blind_neural,-7.5979,0.00025,0.99975,281.4223
+tdl_b_usrp_n78_step1,-2.0,PatchMixerAMMSE-Blind,blind_neural,-7.6112,0.00025,0.99975,281.4786
+tdl_b_usrp_n78_step1,-2.0,AMMSE-Transformer-PerSample,blind_neural,-8.8812,0.00025,0.99975,293.6921
+tdl_b_usrp_n78_step1,-2.0,AMMSE-Transformer-PerSNR,known_snr_ref,-9.7824,0.0,1.0,275.7603
+tdl_b_usrp_n78_step1,-2.0,Oracle_PerFrame_Rank1,oracle_bound,-19.6894,0.0,1.0,243.799
+tdl_b_usrp_n78_step1,-2.0,Perfect CSI [Ref],reference,,0.0,1.0,239.5701
+tdl_b_usrp_n78_step1,-1.0,LS + FIR (OAI filt8),classical_blind,-1.1642,0.00075,0.99925,257.2812
+tdl_b_usrp_n78_step1,-1.0,1D-LMMSE,classical_known_snr,-7.8061,0.0,1.0,288.9281
+tdl_b_usrp_n78_step1,-1.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-10.737,0.0,1.0,243.8957
+tdl_b_usrp_n78_step1,-1.0,U1WienerDC-OAI-Lite,blind_neural,-11.5503,0.0,1.0,222.6036
+tdl_b_usrp_n78_step1,-1.0,U1WienerDC-Pareto,blind_neural,-11.6378,0.0,1.0,230.4923
+tdl_b_usrp_n78_step1,-1.0,ViT-Blind,blind_neural,-9.5897,0.0,1.0,234.2134
+tdl_b_usrp_n78_step1,-1.0,CE-ViT-Blind,blind_neural,-9.752,0.0,1.0,225.5289
+tdl_b_usrp_n78_step1,-1.0,PatchMixer-12x3+Pos,blind_neural,-11.0701,0.0,1.0,228.3974
+tdl_b_usrp_n78_step1,-1.0,Complex12x3LiteGated,blind_neural,-10.8866,0.0,1.0,236.66
+tdl_b_usrp_n78_step1,-1.0,Spectral-Delay-12x3,blind_neural,-11.1442,0.0,1.0,222.104
+tdl_b_usrp_n78_step1,-1.0,PhaseEquiv-Hybrid,blind_neural,-11.4214,0.0,1.0,216.1865
+tdl_b_usrp_n78_step1,-1.0,AMMSE-Transformer-Blind,blind_neural,-8.5884,0.0,1.0,247.9415
+tdl_b_usrp_n78_step1,-1.0,PatchMixerAMMSE-Blind,blind_neural,-8.5992,0.0,1.0,252.9347
+tdl_b_usrp_n78_step1,-1.0,AMMSE-Transformer-PerSample,blind_neural,-9.6357,0.0,1.0,259.7578
+tdl_b_usrp_n78_step1,-1.0,AMMSE-Transformer-PerSNR,known_snr_ref,-10.5334,0.0,1.0,239.795
+tdl_b_usrp_n78_step1,-1.0,Oracle_PerFrame_Rank1,oracle_bound,-20.6391,0.0,1.0,218.2388
+tdl_b_usrp_n78_step1,-1.0,Perfect CSI [Ref],reference,,0.0,1.0,215.318
+tdl_b_usrp_n78_step1,0.0,LS + FIR (OAI filt8),classical_blind,-2.153,0.0,1.0,245.3621
+tdl_b_usrp_n78_step1,0.0,1D-LMMSE,classical_known_snr,-8.494,0.0,1.0,248.1095
+tdl_b_usrp_n78_step1,0.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-11.4768,0.0,1.0,210.1641
+tdl_b_usrp_n78_step1,0.0,U1WienerDC-OAI-Lite,blind_neural,-12.336,0.0,1.0,201.6098
+tdl_b_usrp_n78_step1,0.0,U1WienerDC-Pareto,blind_neural,-12.4133,0.0,1.0,191.095
+tdl_b_usrp_n78_step1,0.0,ViT-Blind,blind_neural,-10.3543,0.0,1.0,201.4443
+tdl_b_usrp_n78_step1,0.0,CE-ViT-Blind,blind_neural,-10.5348,0.0,1.0,204.3011
+tdl_b_usrp_n78_step1,0.0,PatchMixer-12x3+Pos,blind_neural,-11.8803,0.0,1.0,199.2471
+tdl_b_usrp_n78_step1,0.0,Complex12x3LiteGated,blind_neural,-11.7113,0.0,1.0,199.0152
+tdl_b_usrp_n78_step1,0.0,Spectral-Delay-12x3,blind_neural,-11.938,0.0,1.0,190.8143
+tdl_b_usrp_n78_step1,0.0,PhaseEquiv-Hybrid,blind_neural,-12.2152,0.0,1.0,190.317
+tdl_b_usrp_n78_step1,0.0,AMMSE-Transformer-Blind,blind_neural,-9.5364,0.0,1.0,217.4399
+tdl_b_usrp_n78_step1,0.0,PatchMixerAMMSE-Blind,blind_neural,-9.552,0.0,1.0,214.4001
+tdl_b_usrp_n78_step1,0.0,AMMSE-Transformer-PerSample,blind_neural,-10.3949,0.0,1.0,228.3481
+tdl_b_usrp_n78_step1,0.0,AMMSE-Transformer-PerSNR,known_snr_ref,-11.2665,0.0,1.0,213.6256
+tdl_b_usrp_n78_step1,0.0,Oracle_PerFrame_Rank1,oracle_bound,-21.6114,0.0,1.0,192.0549
+tdl_b_usrp_n78_step1,0.0,Perfect CSI [Ref],reference,,0.0,1.0,189.8118
+tdl_b_usrp_n78_step1,2.0,LS + FIR (OAI filt8),classical_blind,-4.1669,0.0,1.0,209.5842
+tdl_b_usrp_n78_step1,2.0,1D-LMMSE,classical_known_snr,-9.9943,0.0,1.0,190.8788
+tdl_b_usrp_n78_step1,2.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-13.0549,0.0,1.0,173.0645
+tdl_b_usrp_n78_step1,2.0,U1WienerDC-OAI-Lite,blind_neural,-14.0789,0.0,1.0,155.5677
+tdl_b_usrp_n78_step1,2.0,U1WienerDC-Pareto,blind_neural,-14.1515,0.0,1.0,157.7305
+tdl_b_usrp_n78_step1,2.0,ViT-Blind,blind_neural,-11.9176,0.0,1.0,159.2745
+tdl_b_usrp_n78_step1,2.0,CE-ViT-Blind,blind_neural,-12.1285,0.0,1.0,160.3199
+tdl_b_usrp_n78_step1,2.0,PatchMixer-12x3+Pos,blind_neural,-13.5806,0.0,1.0,159.8363
+tdl_b_usrp_n78_step1,2.0,Complex12x3LiteGated,blind_neural,-13.4273,0.0,1.0,164.1156
+tdl_b_usrp_n78_step1,2.0,Spectral-Delay-12x3,blind_neural,-13.6264,0.0,1.0,156.7086
+tdl_b_usrp_n78_step1,2.0,PhaseEquiv-Hybrid,blind_neural,-13.9318,0.0,1.0,157.5486
+tdl_b_usrp_n78_step1,2.0,AMMSE-Transformer-Blind,blind_neural,-11.5284,0.0,1.0,165.5644
+tdl_b_usrp_n78_step1,2.0,PatchMixerAMMSE-Blind,blind_neural,-11.5428,0.0,1.0,170.3471
+tdl_b_usrp_n78_step1,2.0,AMMSE-Transformer-PerSample,blind_neural,-11.9918,0.0,1.0,178.6311
+tdl_b_usrp_n78_step1,2.0,AMMSE-Transformer-PerSNR,known_snr_ref,-12.8162,0.0,1.0,169.8618
+tdl_b_usrp_n78_step1,2.0,Oracle_PerFrame_Rank1,oracle_bound,-23.5519,0.0,1.0,151.2276
+tdl_b_usrp_n78_step1,2.0,Perfect CSI [Ref],reference,,0.0,1.0,149.7807
+tdl_d_usrp_n78_step1,-7.0,LS + FIR (OAI filt8),classical_blind,4.836,0.98625,0.01375,335.3216
+tdl_d_usrp_n78_step1,-7.0,1D-LMMSE,classical_known_snr,-5.0801,0.11975,0.88025,515.9857
+tdl_d_usrp_n78_step1,-7.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-7.8719,0.01825,0.98175,284.0147
+tdl_d_usrp_n78_step1,-7.0,U1WienerDC-OAI-Lite,blind_neural,-10.2325,0.005,0.995,212.1125
+tdl_d_usrp_n78_step1,-7.0,U1WienerDC-Pareto,blind_neural,-10.2906,0.00475,0.99525,211.2896
+tdl_d_usrp_n78_step1,-7.0,ViT-Blind,blind_neural,-6.6151,0.03575,0.96425,333.6894
+tdl_d_usrp_n78_step1,-7.0,CE-ViT-Blind,blind_neural,-6.7815,0.03175,0.96825,332.9857
+tdl_d_usrp_n78_step1,-7.0,PatchMixer-12x3+Pos,blind_neural,-7.9305,0.01675,0.98325,276.5121
+tdl_d_usrp_n78_step1,-7.0,Complex12x3LiteGated,blind_neural,-7.0305,0.031,0.969,317.1541
+tdl_d_usrp_n78_step1,-7.0,Spectral-Delay-12x3,blind_neural,-8.2464,0.0135,0.9865,261.2734
+tdl_d_usrp_n78_step1,-7.0,PhaseEquiv-Hybrid,blind_neural,-9.0903,0.0095,0.9905,235.0484
+tdl_d_usrp_n78_step1,-7.0,AMMSE-Transformer-Blind,blind_neural,-2.5792,0.186,0.814,408.8368
+tdl_d_usrp_n78_step1,-7.0,PatchMixerAMMSE-Blind,blind_neural,-2.5965,0.1875,0.8125,396.6145
+tdl_d_usrp_n78_step1,-7.0,AMMSE-Transformer-PerSample,blind_neural,-5.3199,0.06575,0.93425,389.3682
+tdl_d_usrp_n78_step1,-7.0,AMMSE-Transformer-PerSNR,known_snr_ref,-7.337,0.02525,0.97475,315.7938
+tdl_d_usrp_n78_step1,-7.0,Oracle_PerFrame_Rank1,oracle_bound,-14.7497,0.0005,0.9995,200.3181
+tdl_d_usrp_n78_step1,-7.0,Perfect CSI [Ref],reference,,0.00025,0.99975,188.5257
+tdl_d_usrp_n78_step1,-6.0,LS + FIR (OAI filt8),classical_blind,3.8262,0.899,0.101,326.3279
+tdl_d_usrp_n78_step1,-6.0,1D-LMMSE,classical_known_snr,-5.7598,0.01025,0.98975,406.009
+tdl_d_usrp_n78_step1,-6.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-8.6456,0.00025,0.99975,235.9135
+tdl_d_usrp_n78_step1,-6.0,U1WienerDC-OAI-Lite,blind_neural,-10.9724,0.0,1.0,181.8399
+tdl_d_usrp_n78_step1,-6.0,U1WienerDC-Pareto,blind_neural,-11.031,0.0,1.0,180.6968
+tdl_d_usrp_n78_step1,-6.0,ViT-Blind,blind_neural,-7.3606,0.001,0.999,272.9805
+tdl_d_usrp_n78_step1,-6.0,CE-ViT-Blind,blind_neural,-7.546,0.00075,0.99925,266.4023
+tdl_d_usrp_n78_step1,-6.0,PatchMixer-12x3+Pos,blind_neural,-8.7995,0.00025,0.99975,224.8933
+tdl_d_usrp_n78_step1,-6.0,Complex12x3LiteGated,blind_neural,-7.9448,0.001,0.999,251.7629
+tdl_d_usrp_n78_step1,-6.0,Spectral-Delay-12x3,blind_neural,-9.0951,0.00025,0.99975,213.0892
+tdl_d_usrp_n78_step1,-6.0,PhaseEquiv-Hybrid,blind_neural,-9.9795,0.0,1.0,194.627
+tdl_d_usrp_n78_step1,-6.0,AMMSE-Transformer-Blind,blind_neural,-3.5872,0.01675,0.98325,341.1652
+tdl_d_usrp_n78_step1,-6.0,PatchMixerAMMSE-Blind,blind_neural,-3.6018,0.0175,0.9825,338.2716
+tdl_d_usrp_n78_step1,-6.0,AMMSE-Transformer-PerSample,blind_neural,-6.1756,0.00425,0.99575,311.537
+tdl_d_usrp_n78_step1,-6.0,AMMSE-Transformer-PerSNR,known_snr_ref,-8.0285,0.0005,0.9995,257.2209
+tdl_d_usrp_n78_step1,-6.0,Oracle_PerFrame_Rank1,oracle_bound,-15.6404,0.0,1.0,173.3871
+tdl_d_usrp_n78_step1,-6.0,Perfect CSI [Ref],reference,,0.0,1.0,166.0741
+tdl_d_usrp_n78_step1,-5.0,LS + FIR (OAI filt8),classical_blind,2.8318,0.5485,0.4515,322.9254
+tdl_d_usrp_n78_step1,-5.0,1D-LMMSE,classical_known_snr,-6.4285,0.00025,0.99975,305.5825
+tdl_d_usrp_n78_step1,-5.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-9.4292,0.0,1.0,190.4911
+tdl_d_usrp_n78_step1,-5.0,U1WienerDC-OAI-Lite,blind_neural,-11.745,0.0,1.0,158.1518
+tdl_d_usrp_n78_step1,-5.0,U1WienerDC-Pareto,blind_neural,-11.7919,0.0,1.0,157.6316
+tdl_d_usrp_n78_step1,-5.0,ViT-Blind,blind_neural,-8.12,0.0,1.0,217.1947
+tdl_d_usrp_n78_step1,-5.0,CE-ViT-Blind,blind_neural,-8.3017,0.0,1.0,209.7579
+tdl_d_usrp_n78_step1,-5.0,PatchMixer-12x3+Pos,blind_neural,-9.6934,0.0,1.0,185.0701
+tdl_d_usrp_n78_step1,-5.0,Complex12x3LiteGated,blind_neural,-8.8204,0.0,1.0,200.0109
+tdl_d_usrp_n78_step1,-5.0,Spectral-Delay-12x3,blind_neural,-9.9192,0.0,1.0,179.1109
+tdl_d_usrp_n78_step1,-5.0,PhaseEquiv-Hybrid,blind_neural,-10.8381,0.0,1.0,165.0546
+tdl_d_usrp_n78_step1,-5.0,AMMSE-Transformer-Blind,blind_neural,-4.5965,0.0,1.0,273.393
+tdl_d_usrp_n78_step1,-5.0,PatchMixerAMMSE-Blind,blind_neural,-4.614,0.0,1.0,275.0803
+tdl_d_usrp_n78_step1,-5.0,AMMSE-Transformer-PerSample,blind_neural,-7.0434,0.0,1.0,251.9042
+tdl_d_usrp_n78_step1,-5.0,AMMSE-Transformer-PerSNR,known_snr_ref,-8.7194,0.0,1.0,214.0762
+tdl_d_usrp_n78_step1,-5.0,Oracle_PerFrame_Rank1,oracle_bound,-16.7036,0.0,1.0,152.5546
+tdl_d_usrp_n78_step1,-5.0,Perfect CSI [Ref],reference,,0.0,1.0,146.741
+tdl_d_usrp_n78_step1,-4.0,LS + FIR (OAI filt8),classical_blind,1.8351,0.1235,0.8765,304.5318
+tdl_d_usrp_n78_step1,-4.0,1D-LMMSE,classical_known_snr,-7.1035,0.0,1.0,247.0054
+tdl_d_usrp_n78_step1,-4.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-10.1128,0.0,1.0,160.7668
+tdl_d_usrp_n78_step1,-4.0,U1WienerDC-OAI-Lite,blind_neural,-12.4193,0.0,1.0,138.1982
+tdl_d_usrp_n78_step1,-4.0,U1WienerDC-Pareto,blind_neural,-12.4824,0.0,1.0,137.5793
+tdl_d_usrp_n78_step1,-4.0,ViT-Blind,blind_neural,-8.8058,0.0,1.0,179.6196
+tdl_d_usrp_n78_step1,-4.0,CE-ViT-Blind,blind_neural,-9.026,0.0,1.0,173.9744
+tdl_d_usrp_n78_step1,-4.0,PatchMixer-12x3+Pos,blind_neural,-10.4834,0.0,1.0,155.7795
+tdl_d_usrp_n78_step1,-4.0,Complex12x3LiteGated,blind_neural,-9.6436,0.0,1.0,168.65
+tdl_d_usrp_n78_step1,-4.0,Spectral-Delay-12x3,blind_neural,-10.6897,0.0,1.0,153.1617
+tdl_d_usrp_n78_step1,-4.0,PhaseEquiv-Hybrid,blind_neural,-11.6147,0.0,1.0,141.6692
+tdl_d_usrp_n78_step1,-4.0,AMMSE-Transformer-Blind,blind_neural,-5.5612,0.0,1.0,226.3787
+tdl_d_usrp_n78_step1,-4.0,PatchMixerAMMSE-Blind,blind_neural,-5.5787,0.0,1.0,234.2166
+tdl_d_usrp_n78_step1,-4.0,AMMSE-Transformer-PerSample,blind_neural,-7.824,0.0,1.0,204.6596
+tdl_d_usrp_n78_step1,-4.0,AMMSE-Transformer-PerSNR,known_snr_ref,-9.351,0.0,1.0,173.3886
+tdl_d_usrp_n78_step1,-4.0,Oracle_PerFrame_Rank1,oracle_bound,-17.6198,0.0,1.0,134.5351
+tdl_d_usrp_n78_step1,-4.0,Perfect CSI [Ref],reference,,0.0,1.0,130.479
+tdl_d_usrp_n78_step1,-3.0,LS + FIR (OAI filt8),classical_blind,0.822,0.007,0.993,285.9044
+tdl_d_usrp_n78_step1,-3.0,1D-LMMSE,classical_known_snr,-7.8646,0.0,1.0,198.2112
+tdl_d_usrp_n78_step1,-3.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-10.9375,0.0,1.0,137.9763
+tdl_d_usrp_n78_step1,-3.0,U1WienerDC-OAI-Lite,blind_neural,-13.2035,0.0,1.0,121.7783
+tdl_d_usrp_n78_step1,-3.0,U1WienerDC-Pareto,blind_neural,-13.2914,0.0,1.0,121.3301
+tdl_d_usrp_n78_step1,-3.0,ViT-Blind,blind_neural,-9.619,0.0,1.0,149.7884
+tdl_d_usrp_n78_step1,-3.0,CE-ViT-Blind,blind_neural,-9.8651,0.0,1.0,146.3287
+tdl_d_usrp_n78_step1,-3.0,PatchMixer-12x3+Pos,blind_neural,-11.4211,0.0,1.0,133.6335
+tdl_d_usrp_n78_step1,-3.0,Complex12x3LiteGated,blind_neural,-10.6521,0.0,1.0,141.3837
+tdl_d_usrp_n78_step1,-3.0,Spectral-Delay-12x3,blind_neural,-11.5689,0.0,1.0,132.677
+tdl_d_usrp_n78_step1,-3.0,PhaseEquiv-Hybrid,blind_neural,-12.4746,0.0,1.0,123.9637
+tdl_d_usrp_n78_step1,-3.0,AMMSE-Transformer-Blind,blind_neural,-6.5952,0.0,1.0,180.2401
+tdl_d_usrp_n78_step1,-3.0,PatchMixerAMMSE-Blind,blind_neural,-6.6107,0.0,1.0,183.5767
+tdl_d_usrp_n78_step1,-3.0,AMMSE-Transformer-PerSample,blind_neural,-8.7019,0.0,1.0,170.2791
+tdl_d_usrp_n78_step1,-3.0,AMMSE-Transformer-PerSNR,known_snr_ref,-10.1193,0.0,1.0,147.6334
+tdl_d_usrp_n78_step1,-3.0,Oracle_PerFrame_Rank1,oracle_bound,-18.6655,0.0,1.0,119.1842
+tdl_d_usrp_n78_step1,-3.0,Perfect CSI [Ref],reference,,0.0,1.0,116.4303
+tdl_d_usrp_n78_step1,-2.0,LS + FIR (OAI filt8),classical_blind,-0.1759,0.00025,0.99975,266.2622
+tdl_d_usrp_n78_step1,-2.0,1D-LMMSE,classical_known_snr,-8.6246,0.0,1.0,160.5176
+tdl_d_usrp_n78_step1,-2.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-11.7006,0.0,1.0,120.555
+tdl_d_usrp_n78_step1,-2.0,U1WienerDC-OAI-Lite,blind_neural,-13.8742,0.0,1.0,108.3955
+tdl_d_usrp_n78_step1,-2.0,U1WienerDC-Pareto,blind_neural,-13.9732,0.0,1.0,108.0856
+tdl_d_usrp_n78_step1,-2.0,ViT-Blind,blind_neural,-10.3331,0.0,1.0,129.1508
+tdl_d_usrp_n78_step1,-2.0,CE-ViT-Blind,blind_neural,-10.6207,0.0,1.0,125.8485
+tdl_d_usrp_n78_step1,-2.0,PatchMixer-12x3+Pos,blind_neural,-12.2266,0.0,1.0,116.8722
+tdl_d_usrp_n78_step1,-2.0,Complex12x3LiteGated,blind_neural,-11.54,0.0,1.0,123.0449
+tdl_d_usrp_n78_step1,-2.0,Spectral-Delay-12x3,blind_neural,-12.316,0.0,1.0,116.5345
+tdl_d_usrp_n78_step1,-2.0,PhaseEquiv-Hybrid,blind_neural,-13.2235,0.0,1.0,109.9293
+tdl_d_usrp_n78_step1,-2.0,AMMSE-Transformer-Blind,blind_neural,-7.6124,0.0,1.0,149.791
+tdl_d_usrp_n78_step1,-2.0,PatchMixerAMMSE-Blind,blind_neural,-7.6264,0.0,1.0,152.0808
+tdl_d_usrp_n78_step1,-2.0,AMMSE-Transformer-PerSample,blind_neural,-9.5151,0.0,1.0,142.3048
+tdl_d_usrp_n78_step1,-2.0,AMMSE-Transformer-PerSNR,known_snr_ref,-10.7806,0.0,1.0,128.5448
+tdl_d_usrp_n78_step1,-2.0,Oracle_PerFrame_Rank1,oracle_bound,-19.6147,0.0,1.0,106.8456
+tdl_d_usrp_n78_step1,-2.0,Perfect CSI [Ref],reference,,0.0,1.0,104.5867
+tdl_d_usrp_n78_step1,-1.0,LS + FIR (OAI filt8),classical_blind,-1.1697,0.0,1.0,244.6698
+tdl_d_usrp_n78_step1,-1.0,1D-LMMSE,classical_known_snr,-9.4009,0.0,1.0,133.815
+tdl_d_usrp_n78_step1,-1.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-12.4433,0.0,1.0,105.8125
+tdl_d_usrp_n78_step1,-1.0,U1WienerDC-OAI-Lite,blind_neural,-14.5694,0.0,1.0,96.7
+tdl_d_usrp_n78_step1,-1.0,U1WienerDC-Pareto,blind_neural,-14.6678,0.0,1.0,96.4509
+tdl_d_usrp_n78_step1,-1.0,ViT-Blind,blind_neural,-11.0927,0.0,1.0,114.1839
+tdl_d_usrp_n78_step1,-1.0,CE-ViT-Blind,blind_neural,-11.4383,0.0,1.0,109.3607
+tdl_d_usrp_n78_step1,-1.0,PatchMixer-12x3+Pos,blind_neural,-13.0668,0.0,1.0,102.8024
+tdl_d_usrp_n78_step1,-1.0,Complex12x3LiteGated,blind_neural,-12.5243,0.0,1.0,106.8677
+tdl_d_usrp_n78_step1,-1.0,Spectral-Delay-12x3,blind_neural,-13.146,0.0,1.0,102.6191
+tdl_d_usrp_n78_step1,-1.0,PhaseEquiv-Hybrid,blind_neural,-14.0349,0.0,1.0,97.7828
+tdl_d_usrp_n78_step1,-1.0,AMMSE-Transformer-Blind,blind_neural,-8.6074,0.0,1.0,126.0967
+tdl_d_usrp_n78_step1,-1.0,PatchMixerAMMSE-Blind,blind_neural,-8.6192,0.0,1.0,124.5053
+tdl_d_usrp_n78_step1,-1.0,AMMSE-Transformer-PerSample,blind_neural,-10.3165,0.0,1.0,122.906
+tdl_d_usrp_n78_step1,-1.0,AMMSE-Transformer-PerSNR,known_snr_ref,-11.5022,0.0,1.0,111.4572
+tdl_d_usrp_n78_step1,-1.0,Oracle_PerFrame_Rank1,oracle_bound,-20.6767,0.0,1.0,95.5513
+tdl_d_usrp_n78_step1,-1.0,Perfect CSI [Ref],reference,,0.0,1.0,94.3061
+tdl_d_usrp_n78_step1,0.0,LS + FIR (OAI filt8),classical_blind,-2.1596,0.0,1.0,221.073
+tdl_d_usrp_n78_step1,0.0,1D-LMMSE,classical_known_snr,-10.1347,0.0,1.0,113.9198
+tdl_d_usrp_n78_step1,0.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-13.1778,0.0,1.0,94.2525
+tdl_d_usrp_n78_step1,0.0,U1WienerDC-OAI-Lite,blind_neural,-15.2331,0.0,1.0,87.5338
+tdl_d_usrp_n78_step1,0.0,U1WienerDC-Pareto,blind_neural,-15.3365,0.0,1.0,87.3527
+tdl_d_usrp_n78_step1,0.0,ViT-Blind,blind_neural,-11.8317,0.0,1.0,98.1556
+tdl_d_usrp_n78_step1,0.0,CE-ViT-Blind,blind_neural,-12.2198,0.0,1.0,97.0094
+tdl_d_usrp_n78_step1,0.0,PatchMixer-12x3+Pos,blind_neural,-13.8686,0.0,1.0,91.4656
+tdl_d_usrp_n78_step1,0.0,Complex12x3LiteGated,blind_neural,-13.4463,0.0,1.0,94.4625
+tdl_d_usrp_n78_step1,0.0,Spectral-Delay-12x3,blind_neural,-13.9224,0.0,1.0,91.6242
+tdl_d_usrp_n78_step1,0.0,PhaseEquiv-Hybrid,blind_neural,-14.7761,0.0,1.0,88.3053
+tdl_d_usrp_n78_step1,0.0,AMMSE-Transformer-Blind,blind_neural,-9.5577,0.0,1.0,106.3749
+tdl_d_usrp_n78_step1,0.0,PatchMixerAMMSE-Blind,blind_neural,-9.574,0.0,1.0,105.9492
+tdl_d_usrp_n78_step1,0.0,AMMSE-Transformer-PerSample,blind_neural,-11.0873,0.0,1.0,105.0749
+tdl_d_usrp_n78_step1,0.0,AMMSE-Transformer-PerSNR,known_snr_ref,-12.1849,0.0,1.0,98.3565
+tdl_d_usrp_n78_step1,0.0,Oracle_PerFrame_Rank1,oracle_bound,-21.6093,0.0,1.0,86.7429
+tdl_d_usrp_n78_step1,0.0,Perfect CSI [Ref],reference,,0.0,1.0,85.634
+tdl_d_usrp_n78_step1,2.0,LS + FIR (OAI filt8),classical_blind,-4.1745,0.0,1.0,164.2427
+tdl_d_usrp_n78_step1,2.0,1D-LMMSE,classical_known_snr,-11.7462,0.0,1.0,86.0346
+tdl_d_usrp_n78_step1,2.0,Sample 2D-LMMSE (on r_p),classical_known_snr,-14.6648,0.0,1.0,76.6299
+tdl_d_usrp_n78_step1,2.0,U1WienerDC-OAI-Lite,blind_neural,-16.5684,0.0,1.0,72.9234
+tdl_d_usrp_n78_step1,2.0,U1WienerDC-Pareto,blind_neural,-16.6667,0.0,1.0,72.681
+tdl_d_usrp_n78_step1,2.0,ViT-Blind,blind_neural,-13.3149,0.0,1.0,79.1748
+tdl_d_usrp_n78_step1,2.0,CE-ViT-Blind,blind_neural,-13.8088,0.0,1.0,77.7168
+tdl_d_usrp_n78_step1,2.0,PatchMixer-12x3+Pos,blind_neural,-15.4252,0.0,1.0,74.5695
+tdl_d_usrp_n78_step1,2.0,Complex12x3LiteGated,blind_neural,-15.227,0.0,1.0,76.2805
+tdl_d_usrp_n78_step1,2.0,Spectral-Delay-12x3,blind_neural,-15.4673,0.0,1.0,74.9571
+tdl_d_usrp_n78_step1,2.0,PhaseEquiv-Hybrid,blind_neural,-16.2485,0.0,1.0,73.1584
+tdl_d_usrp_n78_step1,2.0,AMMSE-Transformer-Blind,blind_neural,-11.5542,0.0,1.0,81.477
+tdl_d_usrp_n78_step1,2.0,PatchMixerAMMSE-Blind,blind_neural,-11.5703,0.0,1.0,81.6827
+tdl_d_usrp_n78_step1,2.0,AMMSE-Transformer-PerSample,blind_neural,-12.6848,0.0,1.0,82.4284
+tdl_d_usrp_n78_step1,2.0,AMMSE-Transformer-PerSNR,known_snr_ref,-13.5759,0.0,1.0,79.2365
+tdl_d_usrp_n78_step1,2.0,Oracle_PerFrame_Rank1,oracle_bound,-23.5228,0.0,1.0,72.1534
+tdl_d_usrp_n78_step1,2.0,Perfect CSI [Ref],reference,,0.0,1.0,71.5496

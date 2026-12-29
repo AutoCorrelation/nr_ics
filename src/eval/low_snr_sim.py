@@ -38,6 +38,7 @@ from src.eval.runner import (
     evaluate_predictions_multi_pci,
     generate_noisy_pilots_multi_pci,
 )
+from src.models.delay_ce import DelayDomainCEModel, estimate_delay_model_flops
 from src.models.lightweight_ce import (
     Complex12x3LiteGated,
     estimate_lightweight_model_flops,
@@ -749,10 +750,108 @@ def run_low_snr_benchmark(
     }
 
 
+class DelayCECheckpointEstimator(BaseChannelEstimator):
+    """Wraps a saved DelayDomainCEModel checkpoint (operates directly on raw de-rotated r_p)."""
+
+    def __init__(
+        self,
+        name: str,
+        checkpoint_path: Path,
+        category: EstimatorCategory = "neural_low_snr",
+        device: str | torch.device = "cuda:0",
+        batch_size: int = 512,
+    ) -> None:
+        self.name = name
+        self.category = category
+        self.checkpoint_path = Path(checkpoint_path)
+        self.device = torch.device(device)
+        self.batch_size = int(batch_size)
+
+        ck = torch.load(self.checkpoint_path, map_location="cpu", weights_only=False)
+        self.model_cfg = dict(ck["cfg"])
+        model_cpu = DelayDomainCEModel(**self.model_cfg)
+        model_cpu.load_state_dict(ck["state_dict"])
+        model_cpu.eval()
+        self.model_cpu = model_cpu
+
+        model_gpu = DelayDomainCEModel(**self.model_cfg).to(self.device)
+        model_gpu.load_state_dict(ck["state_dict"])
+        model_gpu.eval()
+        self.model_gpu = model_gpu
+
+        flop_info = estimate_delay_model_flops(self.model_cpu)
+        self.flop_info = flop_info
+        self.total_flops = int(flop_info["total_flops"])
+        self.n_params = int(flop_info["n_params"])
+
+    @torch.no_grad()
+    def estimate(
+        self,
+        r_p: torch.Tensor,
+        pci: torch.Tensor,
+        sigma2: float,
+        h_true_vec: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        del sigma2, h_true_vec
+        model = self.model_gpu if r_p.device.type == "cuda" else self.model_cpu
+        n_total = int(r_p.shape[0])
+        if n_total <= self.batch_size:
+            return model(r_p, pci)
+        chunks = [
+            model(r_p[s : min(s + self.batch_size, n_total)], pci[s : min(s + self.batch_size, n_total)])
+            for s in range(0, n_total, self.batch_size)
+        ]
+        return torch.cat(chunks, dim=0)
+
+    @torch.no_grad()
+    def profile_complexity(
+        self,
+        sample_rp_cpu: torch.Tensor,
+        sample_pci_cpu: torch.Tensor,
+        sigma2: float,
+        warmup: int = 20,
+        iters: int = 100,
+        slot_duration_us: float = 500.0,
+        skip_cpu_bench: bool = False,
+    ) -> dict[str, Any]:
+        del sigma2
+        mem_mb = (self.n_params * 4) / (1024 ** 2)
+        if skip_cpu_bench:
+            lat = {"mean_us": None, "median_us": None, "p95_us": None, "slot_budget_pct": None}
+        else:
+            rp0 = sample_rp_cpu.to(torch.complex64).contiguous()
+            pci0 = sample_pci_cpu.to(torch.long).contiguous()
+            lat = benchmark_cpu_latency_us(
+                lambda: self.model_cpu(rp0, pci0),
+                warmup=warmup,
+                iters=iters,
+                num_threads=1,
+                slot_duration_us=slot_duration_us,
+            )
+        return {
+            "method": self.name,
+            "category": self.category,
+            "flops_per_ssb": self.total_flops,
+            "flops_m": round(self.total_flops / 1e6, 4),
+            "params": self.n_params,
+            "memory_mb": round(mem_mb, 4),
+            "memory_per_v_mb": round(mem_mb, 4),
+            "cpu_mean_us": None if lat["mean_us"] is None else round(lat["mean_us"], 2),
+            "cpu_median_us": None if lat["median_us"] is None else round(lat["median_us"], 2),
+            "cpu_p95_us": None if lat["p95_us"] is None else round(lat["p95_us"], 2),
+            "slot_budget_pct": None if lat["slot_budget_pct"] is None else round(lat["slot_budget_pct"], 2),
+            "notes": (
+                f"Direct delay-subspace (fe={self.flop_info['frontend_flops']}, "
+                f"bb={self.flop_info['backbone_flops']}, syn={self.flop_info['synthesis_flops']})"
+            ),
+        }
+
+
 __all__ = [
     "BaseChannelEstimator",
     "CheckpointMixerEstimator",
     "ClassicalFixedFilterEstimator",
+    "DelayCECheckpointEstimator",
     "PerFrameOracleRefEstimator",
     "PerfectCSIRefEstimator",
     "build_classical_estimators",

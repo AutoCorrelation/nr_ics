@@ -160,3 +160,75 @@ AssertFatal(rc == 0, "oai_nr_pbch_channel_estimation_mixer_ue failed (rc=%d)\n",
 
 > **주의 (OAI 버전별 `dl_ch_estimates` 인덱스 확인)**:
 > 일부 OAI 커밋은 `dl_ch_estimates`를 SSB 심볼 `1, 2, 3` (`ch_est_sym0 = 1`) 대신 PBCH 상대 심볼 `0, 1, 2` (`ch_est_sym0 = 0`) 또는 슬롯 절대 심볼 (`ch_est_sym0 = ssb_start_symbol + 1`)로 인덱싱합니다. 사용 중인 OAI 브랜치의 `nr_rx_pbch`가 읽는 심볼 오프셋에 맞춰 마지막 인자 `ch_est_sym0`만 맞추면 됩니다.
+
+---
+
+## 4. `U1WienerDC-OAI-Lite` (차세대 초경량 지연-부분공간 C11 모델)
+
+기존 `nr_ssb_mixer` 대비 **FLOPs 7×~23× 절감**, **파라미터 26×~54× 절감**하면서 TDL-B/D 전 SNR에서 Oracle LMMSE (`Oracle_TestPop2D`)를 능가하는 `U1WienerDC-OAI-Lite` 모델이 동일 디렉터리에 추가 포팅되었습니다.
+
+### 4.1 아키텍처 & 가중치 사양
+
+| 항목 | 사양 |
+| :--- | :--- |
+| 모델 체크포인트 | `models/u1_wiener_dc_oai_lite.pt` (`U1WienerDC_OAI_Lite_C16`) |
+| 핵심 구조 | `D=36` (`[-8, +28)`), `L=2` layers, `C=16`, `c_gate=16`, `r0=25, r1=18` (`eig_tol=1e-8`), 3-sym 144-pilot Periodogram, Exact Low-Rank Eigen-HQS |
+| 파라미터 / FLOPs / 메모리 | **`9,094 params`** / **`1.226M FLOPs / SSB`** (`fe=0.162M, bb=0.850M, syn=0.215M`) / `0.035 MB` FP32 |
+| C11 Export 산출물 | `weights/u1_wiener_dc_oai_lite.bin` (`87,461 floats`, **`341.7 KB`**, 사전계산 기저 포함), `weights/u1_wiener_dc_oai_lite.h` (`1,547.7 KB`), `tests/golden_delay_ce_vectors.bin` (`16 cases`, `198.2 KB`) |
+| Pure-NumPy C11 Mirror 검증 | `max_abs_err = 9.537e-07`, `rel_diff = -131.27 dB`, `4096× scale_err = 0.000e+00`, `U(1) u1_err = 6.336e-07` (**ALL PASS**) |
+| Stage-2 9-SNR 평균 PBCH NMSE | TDL-B `-14.25 dB`, TDL-D `-16.70 dB`, 통합 **`-15.473 dB`** |
+
+> 참고: 본 Windows 빌드 호스트에는 로컬 `gcc`/`clang`/`cl` 컴파일러가 설치되어 있지 않으므로, 수식·비트 수준 정합성은 `scripts/export_oai_c_delay_ce.py`의 순수 NumPy C11 미러로 검증 완료되었으며, Linux OAI 타겟 머신에서 아래 명령으로 네이티브 컴파일 및 golden vector 테스트를 수행할 수 있습니다.
+
+### 4.2 Linux 빌드 및 검증 명령
+
+```bash
+cd c_port
+
+# 1. 런타임 .bin 로딩 + golden vector + 4096x 스케일/U(1) 검증
+make test-delay-ce
+
+# 2. 컴파일 타임 .h 헤더 내장 모드 검증
+make test-delay-ce-static
+
+# 3. 정적 라이브러리만 빌드 (OAI 링크용)
+make build/libnr_ssb_delay_ce.a
+```
+
+### 4.3 OpenAirInterface5G 통합 스니펫 (`oai_nr_pbch_delay_ce_hook.h`)
+
+```c
+#include "oai_nr_pbch_delay_ce_hook.h"
+
+/* 1. 초기화 (UE 부팅 시 1회) */
+static oai_nr_pbch_delay_ce_ctx_t g_dce_ctx;
+oai_nr_pbch_delay_ce_init_bin(&g_dce_ctx, "weights/u1_wiener_dc_oai_lite.bin");
+/* 정적 헤더 사용 시:
+#include "u1_wiener_dc_oai_lite.h"
+oai_nr_pbch_delay_ce_init_static(
+    &g_dce_ctx,
+    &U1_WIENER_DC_OAI_LITE_HDR,
+    U1_WIENER_DC_OAI_LITE_WEIGHTS,
+    U1_WIENER_DC_OAI_LITE_NUM_FLOATS
+);
+*/
+
+/* 2. 추론 (스레드별 정적 워크스페이스, 추론 중 malloc 0회) */
+static _Thread_local nr_ssb_delay_ce_workspace_t tls_dce_ws;
+
+int rc = oai_nr_pbch_channel_estimation_delay_ce_ue(
+    &g_dce_ctx,
+    &tls_dce_ws,
+    ue,
+    (const c16_t *const *)rxdataF,
+    estimateSz,
+    dl_ch_estimates,
+    ssb_sym0_in_slot,
+    ssb_start_subcarrier,
+    ssb_index,
+    n_hf,
+    fp->Lmax,
+    1 /* ch_est_sym0 */
+);
+AssertFatal(rc == 0, "oai_nr_pbch_channel_estimation_delay_ce_ue failed (rc=%d)\n", rc);
+```
