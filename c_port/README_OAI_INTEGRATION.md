@@ -14,6 +14,7 @@
 | `NR_SSB_MIXER_PHASE_EQUIV_HYBRID` | `493,910` | `28.63M` | `~1.98 MB` | **최고 정확도**: 신뢰도 게이팅 STO/CFO $\text{SO}(2)$ 역회전 + RB 경계 중첩 Conv + Complex/Delay 교차 블록 |
 
 ### 핵심 실전 설계 (OAI / USRP 배포용)
+
 1. **활성함수 `LeakyReLU(negative_slope = 0.2f)`**: GELU(`erff`) 대비 분기/연산 비용을 대폭 줄이면서 복소 채널의 음수 위상·기울기를 보존.
 2. **정확한 RMS 전력 정규화 & 복원 (Scale-Equivariance)**:
    $$\hat{\mathbf{H}} = \mathrm{rms}(\mathbf{r}_p) \cdot f_\theta\!\left(\frac{\mathbf{r}_p}{\mathrm{rms}(\mathbf{r}_p)}\right), \quad \mathrm{rms}(\mathbf{r}_p) = \sqrt{\frac{1}{144}\sum_{i=0}^{143} |r_p[i]|^2 + 10^{-12}}$$
@@ -30,6 +31,7 @@
 단일 가중치 세트(SNR 추정기 미사용, 임의의 USRP AGC 이득 불변)로 4,000 Test 프레임 평가 결과:
 
 ### TDL-B (NLOS, USRP n78 Step 1)
+
 | SNR (dB) | OAI `filt8` Q14 (BLER) | `LS2D` (BLER) | `spectral_delay_12x3` (BLER) | `phase_equiv_hybrid` (BLER) |
 | :---: | :---: | :---: | :---: | :---: |
 | **-8.0** | +5.84 dB (99.95%) | +5.74 dB (99.95%) | **-5.81 dB (30.08%)** | -5.78 dB (30.70%) |
@@ -40,6 +42,7 @@
 | **20.0** | -21.91 dB (0.00%) | -21.92 dB (0.00%) | -28.97 dB (0.00%) | **-29.45 dB (0.00%)** |
 
 ### TDL-D (LOS, USRP n78 Step 1)
+
 | SNR (dB) | OAI `filt8` Q14 (BLER) | `LS2D` (BLER) | `spectral_delay_12x3` (BLER) | `phase_equiv_hybrid` (BLER) |
 | :---: | :---: | :---: | :---: | :---: |
 | **-8.0** | +5.83 dB (99.93%) | +5.74 dB (99.90%) | -7.50 dB (10.78%) | **-8.00 dB (9.10%)** |
@@ -74,6 +77,7 @@ cmake --build build_cmake -j
 ```
 
 검증 항목 (`tests/test_nr_ssb_mixer.c`):
+
 - PyTorch 출력(`tests/golden_vectors.bin`, TDL-B/D × 전 PCI $v\in\{0..3\}$ × `-8..20 dB`) 대비 `max_abs_err < 5e-4` 및 `rel_diff < -70 dB`
 - `4096×` 이득 스케일링 시 Exact Scale-Equivariance 오차 `< 1e-4`
 - OAI `N_FFT=512` FFT-wrap 경계(`first_sc_fft=392`) 통과 `c16_t` 3심볼 일괄 추정 검증
